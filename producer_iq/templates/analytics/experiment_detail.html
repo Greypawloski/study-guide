@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, pill, tip, maturity, csrf, delete_button %}
+{% from "analytics/_cell.html" import cell %}
+{% set title = e.name %}
+{% block subnav %}{{ tabs(subtabs, 'experiments') }}{% endblock %}
+{% block content %}
+<div class="toolbar"><div class="small muted">{{ e.start_date|fdate }} → {{ e.end_date|fdate or 'open' }} · target {{ e.target_sample }} leads per arm · primary metric: <strong>{{ primary[e.primary_metric][0] }}</strong>{% if e.budget %} · budget {{ e.budget|money }} (spent {{ spent|money }}){% endif %}</div>
+  <div class="d-flex gap-2"><form method="post" action="{{ url_for('analytics.experiment_snapshot', eid=e.id) }}">{{ csrf() }}<button class="btn btn-sm btn-outline-secondary">{{ icon('camera', 14) }} Save snapshot</button></form>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('analytics.experiment_form', eid=e.id) }}">Edit</a>{{ delete_button(url_for('analytics.experiment_delete', eid=e.id), 'this experiment') }}</div></div>
+{% if e.hypothesis %}<div class="card card-body mb-3"><div class="small muted fw-semibold">Hypothesis</div>{{ e.hypothesis }}</div>{% endif %}
+<div class="callout {{ 'callout-good' if verdict == 'significant' else ('callout-warn' if verdict in ('maturing','collecting') else 'callout-info') }}">{{ icon('scale', 18) }}<div><strong>Status:</strong> {{ detail }}</div></div>
+<div class="row g-3 mb-3">{% for a in arms %}
+<div class="col-md-6 col-xl-4"><div class="card cohort-card h-100"><div class="d-flex justify-content-between"><h3>{{ a.label }}</h3>{{ maturity(a.maturity) }}</div>
+  <div class="d-flex justify-content-between small mt-1"><span>Sample</span><span>{{ a.n }} / {{ e.target_sample }}</span></div>
+  <div class="progress mb-2" role="progressbar" aria-valuenow="{{ a.progress or 0 }}" aria-valuemin="0" aria-valuemax="100" aria-label="Sample progress"><div class="progress-bar" style="width: {{ a.progress or 0 }}%"></div></div>
+  <div class="small muted">Acquisition spend {{ a.acq_total|money }} · net cash profit {{ a.net_profit|money }}</div></div></div>{% endfor %}</div>
+<div class="card mb-3"><div class="table-wrap"><table class="table matrix"><thead><tr><th>Metric</th>{% for a in arms %}<th class="num">{{ a.label }}</th>{% endfor %}</tr></thead><tbody>
+{% for k in metric_keys if k in metric_defs %}{% set d = metric_defs[k] %}<tr><td>{{ d[0] }}{% if k == e.primary_metric %} {{ pill('primary', 'primary') }}{% endif %} {{ tip(d[3]) }}</td>{% for a in arms %}{{ cell(a, k, d[1], {}) }}{% endfor %}</tr>{% endfor %}
+</tbody></table></div></div>
+{% if snapshots %}<div class="card mb-3"><div class="card-head"><h2>Monitoring snapshots</h2></div><div class="table-wrap"><table class="table"><thead><tr><th>Taken</th><th>Status</th>{% for a in arms %}<th class="num">{{ a.label }} (n / primary)</th>{% endfor %}</tr></thead><tbody>
+{% for s, d in snapshots|reverse %}<tr><td>{{ s.taken_at|localdt }}</td><td>{{ d.verdict }}</td>{% for x in d.arms %}<td class="num">{{ x.n }} / {{ x.primary|num(2) if x.primary is not none else 'N/A' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% if e.results or e.conclusion or e.decision %}<div class="card card-body"><dl class="mb-0">
+  {% if e.results %}<dt>Results</dt><dd style="white-space: pre-wrap">{{ e.results }}</dd>{% endif %}
+  {% if e.conclusion %}<dt>Conclusion</dt><dd style="white-space: pre-wrap">{{ e.conclusion }}</dd>{% endif %}
+  {% if e.decision %}<dt>Follow-up decision</dt><dd>{{ pill(e.decision|capitalize, {'scale':'good','maintain':'info','reduce':'warn','discontinue':'bad'}.get(e.decision,'neutral')) }}</dd>{% endif %}</dl></div>{% endif %}
+{% endblock %}

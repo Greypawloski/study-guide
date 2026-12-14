@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import pill, empty, csrf %}
+{% set title = "Calendar & Follow-Ups" %}
+{% macro tasklist(items, kind) -%}
+{% if items %}<ul class="task-mini task-list">{% for t in items %}
+<li class="prio-{{ t.priority }} {% if kind == 'overdue' %}overdue{% endif %}">
+  <form method="post" action="{{ url_for('calendar.complete', task_id=t.id) }}">{{ csrf() }}<button class="check" aria-label="Complete {{ t.title }}">{{ icon('check', 14) }}</button></form>
+  <div class="flex-grow-1"><div>{% if t.lead_id %}<a href="{{ url_for('leads.detail', lead_id=t.lead_id) }}">{{ t.title }}</a>{% else %}{{ t.title }}{% endif %}
+    {% if t.lead and t.lead.dnc %} {{ pill('DNC', 'bad', 'ban') }}{% endif %}</div>
+    <div class="small {{ 'text-bad' if kind == 'overdue' else 'muted' }}">{% if kind == 'overdue' %}{{ icon('clock-alert', 12) }} Overdue · {% endif %}{{ t.due_date|fdate('%a %b %d') }}{% if t.due_time %} {{ t.due_time.strftime('%I:%M %p') }}{% endif %} · {{ ['','High','Normal','Low'][t.priority] }} priority{% if t.kind != 'manual' %} · auto{% endif %}</div></div>
+  <div class="dropdown"><button class="btn-icon" data-bs-toggle="dropdown" aria-label="Task actions">{{ icon('ellipsis', 16) }}</button><div class="dropdown-menu dropdown-menu-end">
+    {% for dd, lbl in [(1,'Tomorrow'),(3,'In 3 days'),(7,'Next week')] %}<form method="post" action="{{ url_for('calendar.snooze', task_id=t.id) }}">{{ csrf() }}<input type="hidden" name="days" value="{{ dd }}"><button class="dropdown-item">{{ icon('alarm-clock', 14) }} Snooze: {{ lbl }}</button></form>{% endfor %}
+    <a class="dropdown-item" href="{{ url_for('calendar.task_new', task_id=t.id) }}">{{ icon('pencil', 14) }} Edit</a>
+    <form method="post" action="{{ url_for('calendar.skip', task_id=t.id) }}">{{ csrf() }}<button class="dropdown-item">{{ icon('skip-forward', 14) }} Skip</button></form>
+    <form method="post" action="{{ url_for('calendar.delete', task_id=t.id) }}" data-confirm="Delete this task?">{{ csrf() }}<button class="dropdown-item text-danger">{{ icon('trash-2', 14) }} Delete</button></form></div></div>
+</li>{% endfor %}</ul>{% else %}<p class="small muted px-4 py-2 mb-0">Nothing here.</p>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="toolbar"><div class="chips">{% for v, l in [('', 'All priorities'), ('1', 'High'), ('2', 'Normal'), ('3', 'Low')] %}<a class="chip {% if request.args.get('priority', '') == v %}pill-primary{% endif %}" href="{{ url_for('calendar.index', priority=v or None) }}">{{ l }}</a>{% endfor %}</div>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('calendar.task_new') }}">{{ icon('plus', 15) }} New task</a></div>
+<div class="callout callout-info small">{{ icon('shield-check', 16) }}<div>Tasks are reminders only — ProducerIQ never sends texts or emails or places calls. Verify consent and applicable rules before contacting anyone; do-not-contact leads are flagged and get no prospecting tasks.</div></div>
+<div class="row g-3">
+  <div class="col-lg-4"><div class="card h-100"><div class="card-head"><h2 class="text-bad">{{ icon('clock-alert', 16) }} Overdue ({{ overdue|length }})</h2></div>{{ tasklist(overdue, 'overdue') }}</div></div>
+  <div class="col-lg-4"><div class="card h-100"><div class="card-head"><h2>{{ icon('sun', 16) }} Today ({{ due_today|length }})</h2></div>{{ tasklist(due_today, 'today') }}</div></div>
+  <div class="col-lg-4"><div class="card h-100"><div class="card-head"><h2>{{ icon('calendar-days', 16) }} Next 14 days ({{ upcoming|length }})</h2></div>{{ tasklist(upcoming, 'up') }}</div></div>
+</div>
+<div class="card mt-3"><div class="card-head"><h2>{{ first.strftime('%B %Y') }}</h2>
+  <div class="d-flex gap-1"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('calendar.index', month=prev_m) }}" aria-label="Previous month">{{ icon('chevron-left', 15) }}</a><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('calendar.index') }}">Today</a><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('calendar.index', month=next_m) }}" aria-label="Next month">{{ icon('chevron-right', 15) }}</a></div></div>
+  <div class="px-3 pb-3"><div class="cal">
+    {% for dn in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] %}<div class="dow">{{ dn }}</div>{% endfor %}
+    {% for w in weeks %}{% for d in w %}<div class="{% if d.month != first.month %}other{% endif %} {% if d == today %}today-cell{% endif %}"><div class="dnum">{{ d.day }}</div>
+      {% for kind, e in events.get(d, [])[:4] %}{% if kind == 'appt' %}<a class="ev appt" href="{{ url_for('leads.detail', lead_id=e.lead_id) }}" title="Appointment">{{ e.scheduled_at|localdt('%I:%M') }} {{ e.lead.first_name }}</a>
+      {% else %}<a class="ev {% if e.status == 'open' and e.due_date < today %}overdue{% endif %}" href="{{ url_for('leads.detail', lead_id=e.lead_id) if e.lead_id else url_for('calendar.task_new', task_id=e.id) }}" title="{{ e.title }}">{% if e.status != 'open' %}✓ {% endif %}{{ e.title }}</a>{% endif %}{% endfor %}
+      {% if events.get(d, [])|length > 4 %}<span class="small muted">+{{ events[d]|length - 4 }} more</span>{% endif %}</div>{% endfor %}{% endfor %}
+  </div><p class="small muted mt-2 mb-0"><span class="pill pill-good">appointment</span> <span class="pill pill-primary">task</span> <span class="pill pill-bad">overdue</span></p></div></div>
+<div class="card mt-3"><div class="card-head"><h2>Completion history</h2></div>
+{% if done %}<div class="table-wrap"><table class="table"><thead><tr><th>Task</th><th>Due</th><th>Result</th><th>When</th><th></th></tr></thead><tbody>
+{% for t in done %}<tr><td>{{ t.title }}</td><td>{{ t.due_date|fdate }}</td><td>{{ pill('Done' if t.status == 'done' else 'Skipped', 'good' if t.status == 'done' else 'neutral') }}</td><td class="small">{{ t.completed_at|localdt }}</td>
+<td><form method="post" action="{{ url_for('calendar.reopen', task_id=t.id) }}">{{ csrf() }}<button class="btn btn-sm btn-link">Reopen</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="small muted px-4">No completed tasks yet.</p>{% endif %}</div>
+{% endblock %}

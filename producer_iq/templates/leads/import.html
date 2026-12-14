@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, field %}
+{% set title = "Import leads" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+<div class="col-lg-6"><form method="post" enctype="multipart/form-data" class="card card-body" novalidate>
+  {{ form.hidden_tag() }}
+  <h2 class="h6">1. Upload a CSV</h2>
+  {{ field(form.file, attrs={'accept':'.csv,text/csv'}) }}
+  <button class="btn btn-primary" type="submit">{{ icon('upload', 16) }} Upload & map columns</button>
+  <p class="small muted mt-3 mb-0">Up to 10,000 rows, UTF-8. Next you’ll match columns, choose the batch/source/classification for these leads, and pick how to handle duplicates. Nothing is saved until you confirm.</p>
+</form></div>
+<div class="col-lg-6"><div class="card card-body small">
+  <h2 class="h6">Recognized columns</h2>
+  <p class="muted">Headers are matched automatically (you can change the mapping):</p>
+  <div class="d-flex flex-wrap gap-1">{% for f in fields %}<span class="pill pill-neutral">{{ f }}</span>{% endfor %}</div>
+  <p class="muted mt-3 mb-0">Do not import Social Security numbers, bank or card numbers, or medical information — ProducerIQ has no fields for them and they would be ignored.</p>
+</div></div></div>
+{% endblock %}

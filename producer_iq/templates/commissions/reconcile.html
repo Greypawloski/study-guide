@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, pill, tip, empty %}
+{% set title = "Commission reconciliation" %}
+{% block subnav %}{{ tabs(subtabs, 'reconcile') }}{% endblock %}
+{% block content %}
+<p class="muted small">Expected-to-date = advance (after the first premium + payment delay) + deferred and renewal commission earned by paid premium months − expected chargebacks on terminated policies. Compare against deposits and chargebacks actually recorded.</p>
+<div class="chips mb-3">
+  <a class="chip {% if not status %}pill-primary{% endif %}" href="{{ url_for('commissions.reconcile') }}">All</a>
+  {% for s, tone in [('missing','bad'),('underpaid','warn'),('overpaid','info'),('matched','good')] %}
+  <a class="chip {% if status == s %}pill-primary{% endif %}" href="{{ url_for('commissions.reconcile', status=s) }}">{{ s|capitalize }} ({{ counts.get(s, 0) }})</a>{% endfor %}
+</div>
+<div class="card">{% if rows %}
+<div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Policy</th><th data-sort="num" class="num">Months paid</th><th data-sort="num" class="num">Expected to date</th><th data-sort="num" class="num">Received</th><th data-sort="num" class="num">Chargebacks</th><th data-sort="num" class="num">Variance</th><th>Status</th></tr></thead><tbody>
+{% for p, m in rows %}<tr><td><a href="{{ url_for('policies.detail', policy_id=p.id) }}">{{ p.label }}</a><div class="cell-sub">{{ p.carrier.name if p.carrier }}</div></td>
+  <td class="num">{{ m.months_paid|num(1) }}</td><td class="num">{{ m.expected_to_date|money2 }}</td><td class="num">{{ m.gross_paid|money2 }}</td><td class="num">{{ m.chargebacks|money2 }}</td>
+  <td class="num {% if m.variance < -1 %}text-bad{% elif m.variance > 1 %}text-warn{% endif %}" data-value="{{ m.variance }}">{{ m.variance|money2 }}</td>
+  <td>{{ pill(m.recon_status|capitalize, {'matched':'good','underpaid':'warn','missing':'bad','overpaid':'info'}.get(m.recon_status,'neutral')) }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('scale', 'Nothing to reconcile', 'Issued policies appear here once they exist.') }}{% endif %}</div>
+{% endblock %}

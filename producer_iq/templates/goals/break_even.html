@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, chart %}
+{% set title = "Lead purchase break-even" %}
+{% block subnav %}{{ tabs(subtabs, 'breakeven') }}{% endblock %}
+{% block content %}
+<div class="callout callout-warn">{{ icon('triangle-alert', 18) }}<div><strong>Forecast, not a result.</strong> Evaluate a proposed purchase (e.g. second-chance mortgage protection mailer leads) before committing capital. Every value is an assumption you can override; realized results live in Lead Source Analytics.</div></div>
+<div class="row g-3">
+<div class="col-xl-4"><div class="card card-body">
+  <form method="get" data-autosubmit>
+  <label class="form-label" for="hist">Suggest assumptions from my history</label>
+  <select id="hist" name="history" class="form-select form-select-sm mb-1">{% for k, l, n in options %}<option value="{{ k }}" {% if k == hist_key %}selected{% endif %}>{{ l }} ({{ n }} leads)</option>{% endfor %}{% if not options %}<option value="">No history yet — using defaults</option>{% endif %}</select>
+  </form>
+  {% if note %}<p class="small muted">{{ note }}</p>{% endif %}
+  <form method="get"><input type="hidden" name="history" value="{{ hist_key }}">
+  <div class="calc-grid" style="grid-template-columns: 1fr 1fr">
+  {% for k, label, d in fields %}<div class="mb-2"><label class="form-label small" for="be_{{ k }}">{{ label }}</label>
+    <input id="be_{{ k }}" name="{{ k }}" class="form-control form-control-sm" inputmode="decimal" value="{{ inputs[k]|float|round(2) }}">{% if suggested.get(k) is not none %}<div class="form-text">history: {{ suggested[k]|num(2) }}</div>{% endif %}</div>{% endfor %}
+  </div>
+  <button class="btn btn-primary btn-sm">Recalculate</button>
+  {% for e in errors %}<div class="text-bad small mt-1">{{ e }} can’t be negative.</div>{% endfor %}
+</form></div></div>
+<div class="col-xl-8">
+{% if scen %}
+  {% set c = scen.custom %}
+  <section class="kpi-grid mb-3">
+    <div class="kpi"><div class="kpi-label">Initial investment</div><div class="kpi-value">{{ c.investment|money }}</div></div>
+    <div class="kpi"><div class="kpi-label">Expected paid policies</div><div class="kpi-value">{{ c.paid|num(1) }}</div><div class="kpi-foot"><span class="kpi-sub">break-even at {{ c.be_paid|num(1) if c.be_paid is not none else 'N/A' }}</span></div></div>
+    <div class="kpi"><div class="kpi-label">Expected net cash profit</div><div class="kpi-value {{ 'text-good' if c.net_cash >= 0 else 'text-bad' }}">{{ c.net_cash|money }}</div></div>
+    <div class="kpi"><div class="kpi-label">Max profitable cost / lead {{ tip('The cost per lead at which expected cash returns just cover acquisition and operating cost under these assumptions.') }}</div><div class="kpi-value">{{ c.max_cpl|money2 if c.max_cpl is not none else 'N/A' }}</div></div>
+    <div class="kpi"><div class="kpi-label">Recover investment</div><div class="kpi-value">{{ ('Month ' ~ c.recover_month) if c.recover_month is not none else 'Not within horizon' }}</div></div>
+  </section>
+  <div class="card mb-3"><div class="card-head"><h2>Scenario comparison</h2><span class="forecast-badge">Forecast</span></div>
+  <div class="table-wrap"><table class="table scenario-table"><thead><tr><th></th>{% for n in ('conservative','baseline','optimistic','custom') %}<th class="num">{{ n|capitalize }}</th>{% endfor %}</tr></thead><tbody>
+  {% for key, label, fmt in [('investment','Total initial investment','money'),('contacts','Expected contacts','n1'),('appointments','Expected appointments','n1'),('applications','Expected applications','n1'),('paid','Expected paid policies','n1'),('ap','Expected annualized premium','money'),('advances','Expected commission advances','money'),('earned','Expected earned commission (horizon)','money'),('chargeback_losses','Expected chargeback losses','money'),('reserve','Suggested chargeback reserve','money'),('be_paid','Break-even paid policies','n1'),('be_conversion','Break-even conversion (paid ÷ leads)','pct'),('max_cpl','Maximum profitable cost per lead','money2'),('net_cash','Expected net cash profit','money'),('earned_profit','Expected earned-commission profit','money'),('roi','Expected return on investment','pct'),('profit_per_hour','Expected profit per working hour','money2'),('recover_month','Months to recover investment','int')] %}
+  <tr><td>{{ label }}</td>{% for n in ('conservative','baseline','optimistic','custom') %}{% set v = scen[n][key] %}
+    <td class="num {% if key in ('net_cash','earned_profit') %}{{ 'text-good' if v and v >= 0 else 'text-bad' }}{% endif %}">{% if v is none %}N/A{% elif fmt == 'money' %}{{ v|money }}{% elif fmt == 'money2' %}{{ v|money2 }}{% elif fmt == 'pct' %}{{ v|pct }}{% elif fmt == 'n1' %}{{ v|num(1) }}{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted px-4">Baseline uses the inputs as a base with conservative (−20% conversion, +30% chargebacks) and optimistic (+15% conversion, −20% chargebacks) variants; Custom is exactly what you entered. Cash timing: advances arrive after the payment delay, chargebacks spread across the advance months, deferred commission follows.</p></div>
+  <div class="card"><div class="card-head"><h2>Cumulative cash by month</h2></div>{{ chart('cBe', curve_chart, 280, 'Cumulative cash by scenario') }}</div>
+{% endif %}
+</div></div>
+{% endblock %}

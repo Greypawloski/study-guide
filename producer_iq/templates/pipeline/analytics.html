@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "macros.html" import tip, chart %}
+{% set title = "Pipeline analytics" %}
+{% block subnav %}<nav class="subnav"><a href="{{ url_for('pipeline.index') }}">Board</a><a class="active" aria-current="page" href="{{ url_for('pipeline.analytics') }}">Stage analytics</a></nav>{% endblock %}
+{% block content %}
+<section class="kpi-grid mb-3">
+  <div class="kpi"><div class="kpi-label">Avg time to close {{ tip('Days from lead acquisition to first application submitted (leads with an application).') }}</div><div class="kpi-value">{{ (cycle.to_close|num(1) ~ ' days') if cycle.to_close is not none else 'N/A' }}</div><div class="kpi-foot"><span class="kpi-sub">{{ cycle.n_close }} leads</span></div></div>
+  <div class="kpi"><div class="kpi-label">Application → issue {{ tip('Average days from submission to issue date.') }}</div><div class="kpi-value">{{ (cycle.app_to_issue|num(1) ~ ' days') if cycle.app_to_issue is not none else 'N/A' }}</div><div class="kpi-foot"><span class="kpi-sub">{{ cycle.n_issue }} policies</span></div></div>
+  <div class="kpi"><div class="kpi-label">Issue → first payment {{ tip('Average days from issue to first premium collected.') }}</div><div class="kpi-value">{{ (cycle.issue_to_pay|num(1) ~ ' days') if cycle.issue_to_pay is not none else 'N/A' }}</div><div class="kpi-foot"><span class="kpi-sub">{{ cycle.n_pay }} policies</span></div></div>
+</section>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Stage-to-stage conversion {{ tip('Of leads that reached a stage (by recorded history), the share that reached the next forward stage. Each lead counted once.') }}</h2></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>From → to</th><th class="num">Reached</th><th class="num">Advanced</th><th class="num">Rate</th></tr></thead><tbody>
+    {% for a, b, ra, rb, rate in conv %}<tr><td>{{ labels[a] }} → {{ labels[b] }}</td><td class="num">{{ ra }}</td><td class="num">{{ rb }}</td><td class="num">{{ rate|pct }}</td></tr>{% endfor %}
+    </tbody></table></div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Average days in each stage {{ tip('From the timestamped stage history. Includes the current open stay.') }}</h2></div>
+    {% set ks = [] %}{% set vs = [] %}{% for k, l, _ in stages if k in durations %}{% do ks.append(l) %}{% do vs.append(durations[k]|round(1)) %}{% endfor %}
+    {{ chart('cDur', {'type':'bar','horizontal':true,'labels':ks,'datasets':[{'label':'Days','data':vs,'color':'primary'}]}, 420, 'Average days in stage') }}</div></div>
+  {% for key, title in [('lost','Reasons for lost sales'),('declined','Reasons for declined applications'),('appt_cancel','Appointment cancellation reasons')] %}
+  <div class="col-lg-4"><div class="card h-100"><div class="card-head"><h2>{{ title }}</h2></div>
+    {% if reasons[key] %}<ul class="list-unstyled px-4">{% for name, n in reasons[key] %}<li class="d-flex justify-content-between border-bottom py-1 small"><span>{{ name }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul>
+    {% else %}<p class="small muted px-4">No reasons recorded yet.</p>{% endif %}</div></div>
+  {% endfor %}
+</div>
+{% endblock %}

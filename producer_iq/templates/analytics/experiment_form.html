@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, field %}
+{% set title = "Edit experiment" if exp else "New experiment" %}
+{% block subnav %}{{ tabs(subtabs, 'experiments') }}{% endblock %}
+{% block content %}
+<form method="post" class="card card-body" style="max-width: 900px" novalidate>{{ form.hidden_tag() }}
+  <div class="row">
+    <div class="col-sm-8">{{ field(form.name, attrs={'placeholder':'Second-chance MP mailers vs. analog final expense'}) }}</div>
+    <div class="col-sm-4">{{ field(form.status) }}</div>
+    <div class="col-12">{{ field(form.hypothesis, attrs={'rows':2, 'placeholder':'Second-chance mortgage mailers produce higher profit per lead than analog FE leads at a similar cost.'}) }}</div>
+    <div class="col-sm-4">{{ field(form.start_date) }}</div><div class="col-sm-4">{{ field(form.end_date) }}</div><div class="col-sm-4">{{ field(form.budget) }}</div>
+    <div class="col-sm-6">{{ field(form.dimension, help='Changing this reloads the arm choices.', attrs={'data-refresh': '1'}) }}</div>
+    <div class="col-sm-6">{{ field(form.target_sample) }}</div>
+    <div class="col-sm-6">{{ field(form.arm_values, attrs={'size': 7}, help='Leads acquired between the start and end dates that match each arm are included.') }}</div>
+    <div class="col-sm-6">{{ field(form.primary_metric) }}{{ field(form.secondary, attrs={'size': 5}) }}</div>
+  </div>
+  <div class="form-section"><h3>{{ icon('notebook-pen', 16) }} Results & decision</h3>
+    {{ field(form.results, attrs={'rows':2}) }}{{ field(form.conclusion, attrs={'rows':2}) }}{{ field(form.decision) }}</div>
+  <div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Save experiment</button><button class="btn btn-outline-secondary" type="submit" name="refresh" value="1" id="refreshBtn">Reload arm choices</button></div>
+</form>
+{% endblock %}

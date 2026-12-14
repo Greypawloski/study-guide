@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, field, pill, delete_button, empty %}
+{% set title = c.name %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div class="d-flex gap-2 flex-wrap align-items-center">{% if c.is_mailer %}{{ pill('Independent mailer campaign', 'info', 'mail') }}{% else %}{{ pill('Purchased-lead campaign', 'neutral') }}{% endif %}
+    {% if c.territory %}{{ pill(c.territory.name, 'neutral', 'map-pin') }}{% endif %}
+    <span class="small muted">{{ c.mailing_vendor or '' }}{% if c.template %} · template “{{ c.template }}”{% endif %}{% if c.start_date %} · launched {{ c.start_date|fdate }}{% endif %}{% if c.response_end_date %} · responses through {{ c.response_end_date|fdate }}{% endif %}</span></div>
+  <div class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.campaign_form', campaign_id=c.id) }}">Edit</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('analytics.index', dimension='campaign', keys=c.id) }}">Profitability</a>
+    {{ delete_button(url_for('leads.campaign_delete', campaign_id=c.id), 'this campaign (leads are kept)') }}</div>
+</div>
+<section class="kpi-grid mb-3">
+  <div class="kpi"><div class="kpi-label">Mailers distributed</div><div class="kpi-value">{{ tot.sent|num if tot.sent is not none else 'N/A' }}</div></div>
+  <div class="kpi"><div class="kpi-label">Undeliverable</div><div class="kpi-value">{{ tot.undeliverable|num if tot.undeliverable is not none else 'N/A' }}</div></div>
+  <div class="kpi"><div class="kpi-label">Responses (leads)</div><div class="kpi-value">{{ tot.responses }}</div></div>
+  <div class="kpi"><div class="kpi-label">Unique respondents</div><div class="kpi-value">{{ tot.unique }}</div><div class="kpi-foot"><span class="kpi-sub">{{ tot.duplicates }} duplicate{{ '' if tot.duplicates == 1 else 's' }}</span></div></div>
+  <div class="kpi"><div class="kpi-label">Response rate</div><div class="kpi-value">{{ tot.response_rate|pct(2) }}</div><div class="kpi-foot"><span class="kpi-sub">unique ÷ delivered</span></div></div>
+  <div class="kpi"><div class="kpi-label">Total campaign cost</div><div class="kpi-value">{{ tot.cost|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Cost per response</div><div class="kpi-value">{{ tot.cost_per_response|money2 if tot.cost_per_response is not none else 'N/A' }}</div></div>
+</section>
+<div class="card mb-3"><div class="card-head"><h2>Mailing rounds</h2></div>
+{% if rounds %}<div class="table-wrap"><table class="table"><thead><tr><th>Round</th><th>Mailed</th><th class="num">Sent</th><th class="num">Undeliv.</th><th class="num">Responses</th><th class="num">Unique</th><th class="num">Resp. rate</th>
+  <th class="num">Printing</th><th class="num">Postage</th><th class="num">List</th><th class="num">Fees</th><th class="num">Total</th><th class="num">Cost/mailer</th><th class="num">Cost/resp.</th><th></th></tr></thead><tbody>
+{% for r in rounds %}<tr><td>{{ pill('Round ' ~ r.round.round_no, 'primary') }}</td><td>{{ r.round.mail_date|fdate or '—' }}</td>
+  <td class="num">{{ r.sent|num if r.sent is not none else 'N/A' }}</td><td class="num">{{ r.undeliverable if r.undeliverable is not none else 'N/A' }}</td>
+  <td class="num">{{ r.responses }}</td><td class="num">{{ r.unique }}</td><td class="num">{{ r.response_rate|pct(2) }}</td>
+  <td class="num">{{ r.round.printing_cost|money }}</td><td class="num">{{ r.round.postage_cost|money }}</td><td class="num">{{ r.round.list_cost|money }}</td><td class="num">{{ r.round.vendor_fees|money }}</td>
+  <td class="num"><strong>{{ r.cost|money }}</strong></td><td class="num">{{ r.cost_per_mailer|money2 if r.cost_per_mailer is not none else 'N/A' }}</td><td class="num">{{ r.cost_per_response|money2 if r.cost_per_response is not none else 'N/A' }}</td>
+  <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.round_form', round_id=r.round.id) }}">Edit</a> {{ delete_button(url_for('leads.round_delete', round_id=r.round.id), 'this mailing round', '') }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="muted small px-4">No mailing rounds. Purchased-lead campaigns don’t need any; for your own mailers, add a round per drop.</p>{% endif %}
+<details class="px-4 pb-3"><summary class="btn btn-sm btn-outline-primary">{{ icon('plus', 14) }} Add mailing round</summary>
+<form method="post" action="{{ url_for('leads.round_form', campaign_id=c.id) }}" class="mt-3" novalidate>{{ round_form.hidden_tag() }}
+  <div class="row">{% for f in round_form if f.type not in ('CSRFTokenField',) %}<div class="col-sm-4 col-lg-3">{{ field(f) }}</div>{% endfor %}</div>
+  <button class="btn btn-primary btn-sm" type="submit">Save round</button></form></details>
+</div>
+<div class="card"><div class="card-head"><h2>Leads in this campaign</h2><a class="small" href="{{ url_for('leads.index', campaign=c.id) }}">Open in lead list</a></div>
+{% if leads %}<div class="table-wrap"><table class="table"><thead><tr><th>Lead</th><th>Round</th><th>Stage</th><th>Received</th><th class="num">Cost</th></tr></thead><tbody>
+{% for l in leads %}<tr><td><a href="{{ url_for('leads.detail', lead_id=l.id) }}">{{ l.name }}</a>{% if l.duplicate_of_id %} {{ pill('Duplicate','warn') }}{% endif %}</td><td>{{ l.mailing_round.round_no if l.mailing_round else '—' }}</td><td>{{ stage_labels[l.status] }}</td><td>{{ l.acquired_date|fdate }}</td><td class="num">{{ l.cost|money2 }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('users', 'No leads yet', 'Assign leads to this campaign (and a mailing round) when you enter or import them.', url_for('leads.new', campaign_id=c.id), 'Add a lead') }}{% endif %}</div>
+{% endblock %}

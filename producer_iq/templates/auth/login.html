@@ -1,0 +1,14 @@
+{% extends "bare.html" %}{% from "macros.html" import field %}
+{% set title = "Sign in" %}
+{% block content %}
+<h1 class="h4 mb-1">Sign in</h1>
+<p class="muted small mb-4">Your private sales intelligence workspace.</p>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  {{ field(form.email, attrs={'autocomplete':'username', 'autofocus': true}) }}
+  {{ field(form.password, attrs={'autocomplete':'current-password'}) }}
+  {{ field(form.remember) }}
+  <button class="btn btn-primary w-100 btn-lg" type="submit">Sign in</button>
+</form>
+<p class="small muted mt-4 mb-0">{{ icon('lock', 13) }} Accounts are created by the administrator from the server console.</p>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, csrf %}
+{% set title = "Goals & Forecasting" %}
+{% block subnav %}{{ tabs(subtabs, 'index') }}{% endblock %}
+{% block content %}
+<h2 class="section-title mt-0">This month’s pace <span class="forecast-badge">Projection</span></h2>
+<section class="kpi-grid mb-3">
+  {% for key, label, goal in [('submitted','Submitted AP', g.submitted_ap), ('issued','Issued AP', g.issued_ap), ('paid','Paid AP', g.paid_ap)] %}
+  {% set p = pace[key] %}{% set pctv = ((mtd[key] / goal * 100) if goal else 0)|float %}
+  <div class="kpi"><div class="kpi-label">{{ label }} month-to-date {{ tip('Projected month-end = month-to-date ÷ working days elapsed × working days in the month (your working-day calendar and holidays).') }}</div>
+    <div class="kpi-value">{{ mtd[key]|money }}</div>
+    <div class="progress my-1" role="progressbar" aria-valuenow="{{ pctv|round }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ label }} progress"><div class="progress-bar {{ 'good' if pctv >= 100 else '' }}" style="width: {{ [pctv,100]|min }}%"></div></div>
+    <div class="kpi-foot"><span class="kpi-sub">Goal {{ goal|money }} · projected <strong>{{ p.projected|money if p.projected is not none else 'N/A' }}</strong></span>
+      {% if p.projected is not none and goal %}{{ pill('On pace' if p.projected >= goal else 'Behind pace', 'good' if p.projected >= goal else 'warn') }}{% endif %}</div></div>
+  {% endfor %}
+  <div class="kpi"><div class="kpi-label">Commission received MTD</div><div class="kpi-value">{{ comm|money }}</div><div class="kpi-foot"><span class="kpi-sub">Goal {{ g.commission|money }}</span></div></div>
+  <div class="kpi"><div class="kpi-label">Working days</div><div class="kpi-value">{{ pace.issued.elapsed }} / {{ pace.issued.total }}</div><div class="kpi-foot"><span class="kpi-sub">{{ pace.issued.remaining }} remaining</span></div></div>
+  <div class="kpi"><div class="kpi-label">Activity MTD</div><div class="kpi-value">{{ act.calls }} calls</div><div class="kpi-foot"><span class="kpi-sub">{{ act.contacts }} contacts · {{ act.appts }} appts · {{ act.apps }} apps · {{ act.hours|num(1) }} h</span></div></div>
+</section>
+
+<div class="row g-3">
+<div class="col-xl-8">
+  <div class="card mb-3"><div class="card-head"><h2>{{ icon('calculator', 18) }} Reverse-engineered production plan</h2><span class="forecast-badge">Forecast</span></div>
+    <form method="get" class="px-4 d-flex flex-wrap gap-2 align-items-end">
+      <div><label class="form-label" for="tg">Monthly issued AP target</label><div class="input-group input-group-sm"><span class="input-group-text">$</span><input id="tg" name="target" class="form-control" value="{{ '%.0f'|format(target) }}" inputmode="numeric" style="width: 110px"></div></div>
+      <div class="chips">{% for v in stretch %}<button class="{% if target == v %}pill-primary{% endif %}" name="target" value="{{ v }}">{{ v|money }}{% if v == 20000 %} benchmark{% endif %}</button>{% endfor %}</div>
+      <button class="btn btn-sm btn-primary">Calculate</button></form>
+    <div class="table-wrap mt-3"><table class="table scenario-table"><thead><tr><th>To reach {{ target|money }} issued AP / month</th><th class="num">Conservative</th><th class="num">Baseline</th><th class="num">Optimistic</th></tr></thead><tbody>
+    {% for key, label in [('leads','Leads needed'),('calls','Calls'),('contacts','Contacts'),('appointments','Appointments'),('presentations','Presentations'),('applications','Applications'),('policies','Issued & paid policies')] %}
+      <tr><td>{{ label }}</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n][key]|num }}</td>{% endfor %}</tr>{% endfor %}
+    <tr><td>Daily calls / contacts</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].daily.calls }} / {{ plans[n].daily.contacts }}</td>{% endfor %}</tr>
+    <tr><td>Weekly appointments / applications</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].weekly.appointments }} / {{ plans[n].weekly.applications }}</td>{% endfor %}</tr>
+    <tr><td>Required daily / weekly AP</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].daily.ap|money }} / {{ plans[n].weekly.ap|money }}</td>{% endfor %}</tr>
+    <tr><td>Lead acquisition budget</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].budget|money }}</td>{% endfor %}</tr>
+    <tr><td>Gross commission (first year)</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].gross_commission|money }}</td>{% endfor %}</tr>
+    <tr><td>Advances</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].advances|money }}</td>{% endfor %}</tr>
+    <tr><td>Chargeback reserve</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].reserve|money }}</td>{% endfor %}</tr>
+    <tr><td>Operating expenses (3-mo avg)</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num">{{ plans[n].opex|money }}</td>{% endfor %}</tr>
+    <tr class="fw-semibold"><td>Estimated net cash flow {{ tip('Advances − chargeback reserve − lead budget − operating expenses. Deferred commission arrives later and is excluded.') }}</td>{% for n in ('conservative','baseline','optimistic') %}<td class="num {{ 'text-good' if plans[n].net_cash >= 0 else 'text-bad' }}">{{ plans[n].net_cash|money }}</td>{% endfor %}</tr>
+    </tbody></table></div>
+    <p class="small muted px-4">Based on {{ wd_month }} working days this month. Conservative = conversion rates −20% and chargebacks +30%; optimistic = conversion +15% and chargebacks −20%. Conversion is not assumed to hold as volume grows — treat large targets with caution.</p>
+    {% if remaining_plan %}<div class="callout callout-info mx-4">{{ icon('flag', 18) }}<div>To close the remaining <strong>{{ remaining_target|money }}</strong> in {{ pace.issued.remaining }} working days (baseline): about <strong>{{ remaining_plan.daily.calls }}</strong> calls, <strong>{{ remaining_plan.daily.contacts }}</strong> contacts and <strong>{{ remaining_plan.daily.appointments }}</strong> appointments per day ({{ remaining_plan.leads }} more leads).</div></div>{% endif %}
+  </div>
+
+  <div class="card mb-3"><div class="card-head"><h2>Assumptions used</h2>{{ tip('History is used once a figure rests on at least ' ~ s.min_sample ~ ' observations; otherwise your manual assumption applies.') }}</div>
+    <form method="post" class="px-4 pb-3">{{ csrf() }}<input type="hidden" name="form" value="assume">
+      <div class="calc-grid">{% for k, v in defaults.items() %}
+      <div class="mb-2"><label class="form-label" for="as_{{ k }}">{{ k|replace('_',' ')|capitalize }}{{ ' ($)' if k in ('avg_ap','cost_per_lead') else ' (%)' }}</label>
+        <input id="as_{{ k }}" name="{{ k }}" class="form-control form-control-sm" inputmode="decimal" placeholder="{{ v }}" value="">
+        <div class="form-text">Using <strong>{{ a[k]|num(1) }}</strong> · {{ pill(sources[k][0], 'good' if sources[k][0] == 'history' else 'neutral') }} <span class="small">n={{ sources[k][1] or 0 }}</span></div></div>
+      {% endfor %}</div>
+      <button class="btn btn-sm btn-outline-primary">Save manual assumptions</button></form></div>
+</div>
+
+<div class="col-xl-4">
+  <form method="post" class="card card-body mb-3">{{ csrf() }}<input type="hidden" name="form" value="goal">
+    <h2 class="h6">Monthly goals</h2>
+    <div class="mb-2"><label class="form-label" for="em">Effective from month</label><input id="em" type="month" name="effective_month" class="form-control form-control-sm" value="{{ g.effective_month.strftime('%Y-%m') }}"></div>
+    {% for key, label, kind in fields %}
+    <div class="mb-2"><label class="form-label" for="g_{{ key }}">{{ label }}</label>
+      <input id="g_{{ key }}" name="{{ key }}" class="form-control form-control-sm" inputmode="decimal" value="{{ ('%.0f'|format(g[key]) if kind == 'money' else g[key]) if g[key] is not none else '' }}"></div>{% endfor %}
+    <button class="btn btn-primary btn-sm">Save goals</button>
+    <p class="small muted mt-2 mb-0">Default benchmark: $20,000 issued AP per month, with stretch levels of $25k, $30k, $40k and $50k.</p></form>
+  <form method="post" class="card card-body">{{ csrf() }}<input type="hidden" name="form" value="calendar">
+    <h2 class="h6">Working calendar</h2>
+    <div class="chips mb-2" role="group" aria-label="Working days">{% for i, d in [('0','Mon'),('1','Tue'),('2','Wed'),('3','Thu'),('4','Fri'),('5','Sat'),('6','Sun')] %}
+      <label class="chip"><input type="checkbox" class="form-check-input me-1" name="workdays" value="{{ i }}" {% if i in s.working_days %}checked{% endif %}>{{ d }}</label>{% endfor %}</div>
+    <label class="form-label" for="hol">Holidays (YYYY-MM-DD, comma-separated)</label>
+    <textarea id="hol" name="holidays" class="form-control form-control-sm" rows="2">{{ holidays }}</textarea>
+    <button class="btn btn-sm btn-outline-primary mt-2">Save calendar</button></form>
+</div></div>
+{% endblock %}

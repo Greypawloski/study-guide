@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, pill, field, tip %}
+{% set title = "Settings" %}
+{% block content %}
+<nav class="chips mb-3" aria-label="Settings sections">{% for a, l in [('profile','Preferences'),('sources','Lead sources & vendors'),('lists','Picklists'),('rules','Follow-up rules'),('risk','Risk flags'),('custom','Custom fields'),('demo','Demo data'),('backup','Backup & restore'),('privacy','Privacy'),('audit','Audit log')] %}<a class="chip" href="#{{ a }}">{{ l }}</a>{% endfor %}</nav>
+<div class="row g-3">
+<div class="col-xl-6">
+  <form method="post" class="card card-body mb-3" id="profile">{{ csrf() }}<input type="hidden" name="form" value="profile"><h2 class="h6">Preferences</h2>
+    <div class="row g-2"><div class="col-sm-6"><label class="form-label" for="nm">Name</label><input id="nm" name="name" class="form-control" value="{{ current_user.name }}"></div>
+    <div class="col-sm-6"><label class="form-label" for="tzs">Time zone</label><select id="tzs" name="timezone" class="form-select">{% for t in tzs %}<option {% if t == s.timezone %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6"><label class="form-label" for="th">Theme</label><select id="th" name="theme" class="form-select"><option value="light" {% if s.theme == 'light' %}selected{% endif %}>Light</option><option value="dark" {% if s.theme == 'dark' %}selected{% endif %}>Dark</option></select></div>
+    <div class="col-sm-6"><label class="form-label" for="ms">Minimum sample for comparisons {{ tip('Cohorts smaller than this are flagged as small samples and history is not used for forecasts.') }}</label><input id="ms" name="min_sample" class="form-control" value="{{ s.min_sample }}" inputmode="numeric"></div></div>
+    <div class="mt-3 d-flex gap-2"><button class="btn btn-primary btn-sm">Save</button><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('auth.password') }}">Change password</a></div></form>
+
+  <div class="card mb-3" id="sources"><div class="card-head"><h2>Lead sources</h2></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Source</th><th>Medium</th><th class="num">Default cost</th><th></th></tr></thead><tbody>
+    {% for src in sources %}<tr><td colspan="4"><form method="post" class="d-flex gap-1 flex-wrap align-items-center">{{ csrf() }}<input type="hidden" name="form" value="source"><input type="hidden" name="id" value="{{ src.id }}">
+      <input name="name" class="form-control form-control-sm" style="max-width: 200px" value="{{ src.name }}" aria-label="Name">
+      <select name="channel" class="form-select form-select-sm w-auto" aria-label="Medium">{% for k, l in channels %}<option value="{{ k }}" {% if src.channel == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      <input name="default_cost" class="form-control form-control-sm" style="width: 90px" value="{{ src.default_cost }}" aria-label="Default cost">
+      <select name="active" class="form-select form-select-sm w-auto" aria-label="Active"><option value="1">Active</option><option value="0" {% if not src.active %}selected{% endif %}>Inactive</option></select>
+      <button class="btn btn-sm btn-outline-primary">Save</button></form></td></tr>{% endfor %}
+    <tr><td colspan="4"><form method="post" class="d-flex gap-1 flex-wrap">{{ csrf() }}<input type="hidden" name="form" value="source">
+      <input name="name" class="form-control form-control-sm" style="max-width: 200px" placeholder="New source name" aria-label="New source name">
+      <select name="channel" class="form-select form-select-sm w-auto" aria-label="Medium">{% for k, l in channels %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+      <input name="default_cost" class="form-control form-control-sm" style="width: 90px" placeholder="$/lead" aria-label="Default cost"><button class="btn btn-sm btn-primary">Add</button></form></td></tr>
+    </tbody></table></div></div>
+  <div class="card mb-3"><div class="card-head"><h2>Lead vendors</h2></div>
+    <div class="px-4 pb-3">{% for v in vendors %}<form method="post" class="d-flex gap-1 mb-1">{{ csrf() }}<input type="hidden" name="form" value="vendor"><input type="hidden" name="id" value="{{ v.id }}"><input name="name" class="form-control form-control-sm" value="{{ v.name }}" aria-label="Vendor name"><button class="btn btn-sm btn-outline-primary">Save</button></form>{% endfor %}
+    <form method="post" class="d-flex gap-1 mt-2">{{ csrf() }}<input type="hidden" name="form" value="vendor"><input name="name" class="form-control form-control-sm" placeholder="New vendor" aria-label="New vendor"><button class="btn btn-sm btn-primary">Add</button></form></div></div>
+
+  <form method="post" class="card card-body mb-3" id="rules">{{ csrf() }}<input type="hidden" name="form" value="tasks"><h2 class="h6">Automatic follow-up rules</h2>
+    <p class="small muted">Tasks are reminders only. Days are relative to the triggering event (negative = before).</p>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Rule</th><th>On</th><th>Days</th><th>Priority</th></tr></thead><tbody>
+    {% for key, r in rules.items() %}<tr><td class="small">{{ default_rules[key].label }}</td><td><input type="checkbox" class="form-check-input" name="{{ key }}_enabled" value="1" {% if r.enabled %}checked{% endif %} aria-label="Enable {{ r.label }}"></td>
+      <td><input name="{{ key }}_days" class="form-control form-control-sm" style="width: 70px" value="{{ r.days }}" aria-label="Days"></td>
+      <td><select name="{{ key }}_priority" class="form-select form-select-sm w-auto" aria-label="Priority">{% for v, l in [(1,'High'),(2,'Normal'),(3,'Low')] %}<option value="{{ v }}" {% if r.priority == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></td></tr>{% endfor %}
+    </tbody></table></div><button class="btn btn-primary btn-sm">Save rules</button></form>
+
+  <form method="post" class="card card-body mb-3" id="risk">{{ csrf() }}<input type="hidden" name="form" value="risk"><h2 class="h6">Chargeback risk flags</h2>
+    <p class="small muted">Flags use objective policy facts only — never age, health, disability or other personal characteristics.</p>
+    <div class="row g-2"><div class="col-4"><label class="form-label small">“Recently issued” within (days)</label><input name="recent_days" class="form-control form-control-sm" value="{{ s.risk.recent_days }}"></div>
+    <div class="col-4"><label class="form-label small">First premium missing after (days)</label><input name="unpaid_days" class="form-control form-control-sm" value="{{ s.risk.unpaid_days }}"></div>
+    <div class="col-4"><label class="form-label small">Large unearned advance ($)</label><input name="large_unearned" class="form-control form-control-sm" value="{{ s.risk.large_unearned }}"></div></div>
+    <button class="btn btn-primary btn-sm mt-2">Save</button></form>
+
+  <form method="post" class="card card-body mb-3" id="custom">{{ csrf() }}<input type="hidden" name="form" value="custom"><h2 class="h6">Custom lead fields</h2>
+    <label class="form-label small" for="cf">One field label per line (up to 15). Do not create fields for SSNs, bank/card numbers or medical information.</label>
+    <textarea id="cf" name="fields" class="form-control form-control-sm" rows="3">{% for c in s.custom_fields %}{{ c.label }}
+{% endfor %}</textarea><button class="btn btn-primary btn-sm mt-2">Save</button></form>
+</div>
+
+<div class="col-xl-6">
+  <div class="card mb-3" id="lists"><div class="card-head"><h2>Picklists</h2>{{ tip('Lead categories, acquisition methods, lead classifications, sales methods, reasons and expense categories. Hidden options stay on historical records.') }}</div>
+  <div class="accordion accordion-flush" id="lk">{% for kind, label in kinds.items() %}
+    <div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#lk_{{ kind }}">{{ label }} <span class="ms-2 small muted">({{ lookups[kind]|length }})</span></button></h3>
+    <div id="lk_{{ kind }}" class="accordion-collapse collapse" data-bs-parent="#lk"><div class="accordion-body">
+      {% for l in lookups[kind] %}<form method="post" class="d-flex gap-1 mb-1 align-items-center">{{ csrf() }}<input type="hidden" name="form" value="lookup"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ l.id }}">
+        <input name="name" class="form-control form-control-sm {% if not l.active %}text-decoration-line-through{% endif %}" value="{{ l.name }}" aria-label="Option name">{% if l.meta == 'acq_mirror' %}<span class="pill pill-neutral" title="Excluded from analytics totals (already counted on leads)">mirror</span>{% endif %}
+        <button class="btn btn-sm btn-outline-primary">Rename</button><button class="btn btn-sm btn-outline-secondary" name="toggle" value="1">{{ 'Hide' if l.active else 'Show' }}</button></form>{% endfor %}
+      <form method="post" class="d-flex gap-1 mt-2">{{ csrf() }}<input type="hidden" name="form" value="lookup"><input type="hidden" name="kind" value="{{ kind }}"><input name="name" class="form-control form-control-sm" placeholder="Add option" aria-label="Add option"><button class="btn btn-sm btn-primary">Add</button></form>
+    </div></div></div>{% endfor %}</div></div>
+
+  <div class="card card-body mb-3" id="demo"><h2 class="h6">{{ icon('flask-conical', 16) }} Demonstration data</h2>
+    <p class="small muted">Loads ~360 synthetic leads (first-response and second-chance mortgage mailers, analog and digital final expense, aged, agency and referral leads), batches, mailer campaigns, dialing sessions with event-level dials, policies, payment histories, commissions, chargebacks and expenses. Every record is fictional and flagged as demo; removing it keeps your account, settings and your own data.</p>
+    {% if demo_count %}<p class="small">{{ pill(demo_count ~ ' demo records loaded', 'info') }}</p>
+      <form method="post" data-confirm="Remove all demonstration data? Your own records and settings are kept.">{{ csrf() }}<input type="hidden" name="form" value="demo_clear"><button class="btn btn-outline-danger btn-sm">Remove demo data</button></form>
+    {% else %}<form method="post">{{ csrf() }}<input type="hidden" name="form" value="demo_load"><button class="btn btn-primary btn-sm">Load demo data</button></form>{% endif %}</div>
+
+  <div class="card card-body mb-3" id="backup"><h2 class="h6">{{ icon('database-backup', 16) }} Backup & restore</h2>
+    {% if is_sqlite %}
+    <p class="small muted">Download a consistent copy of the whole database. Store it somewhere private and encrypted — it contains client information.</p>
+    <a class="btn btn-outline-primary btn-sm mb-3" href="{{ url_for('settings.download_backup') }}">{{ icon('download', 14) }} Download full backup</a>
+    <form method="post" action="{{ url_for('settings.restore') }}" enctype="multipart/form-data" data-confirm="Replace ALL current data with this backup? A safety copy of the current database is saved first." novalidate>
+      {{ restore_form.hidden_tag() }}{{ field(restore_form.file, attrs={'accept': '.db,.sqlite,.sqlite3'}) }}{{ field(restore_form.confirm) }}
+      <button class="btn btn-danger btn-sm">Restore from backup</button></form>
+    <p class="small muted mt-2 mb-0">Only valid ProducerIQ SQLite files that pass an integrity check are accepted.</p>
+    {% else %}<p class="small muted mb-0">In-app backup is available for SQLite. For MySQL/PostgreSQL use your host’s database backups.</p>{% endif %}</div>
+
+  <div class="card card-body mb-3" id="privacy"><h2 class="h6">{{ icon('lock', 16) }} Privacy & compliance</h2>
+    <ul class="small mb-0"><li>Before storing real client information, get your agency’s approval and verify applicable privacy, security, recordkeeping and insurance-compliance requirements. ProducerIQ does not claim to be automatically compliant with any regulation or carrier requirement.</li>
+      <li>Never store Social Security numbers, full bank account or card numbers, medical records, detailed underwriting information or government ID documents.</li>
+      <li>Analytics exports exclude contact details by default. Contact information is included only when you explicitly choose it on the lead export.</li>
+      <li>ProducerIQ never sends texts, emails or calls on its own.</li></ul></div>
+
+  <div class="card" id="audit"><div class="card-head"><h2>Audit log</h2><span class="small muted">Latest 150 events · contact details are never logged</span></div>
+    <div class="table-wrap" style="max-height: 420px"><table class="table"><thead><tr><th>When</th><th>Action</th><th>Record</th><th>Details</th></tr></thead><tbody>
+    {% for a in logs %}<tr><td class="small">{{ a.at|localdt }}</td><td class="small">{{ a.action }}</td><td class="small">{{ a.entity }}{% if a.entity_id %} #{{ a.entity_id }}{% endif %}</td><td class="small muted text-break">{{ a.details|truncate(80) if a.details != '{}' else '' }}</td></tr>{% endfor %}
+    </tbody></table></div></div>
+</div></div>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, chart %}
+{% from "activity/_filters.html" import filterbar %}
+{% set title = "Time & lead-type intelligence" %}
+{% block subnav %}{{ tabs(subtabs, 'intel') }}{% endblock %}
+{% set METRICS = [('dials','Dial volume'),('pickup_rate','Pickup rate'),('appt_rate','Appointment conversion'),('pres_rate','Presentation conversion'),('closing_rate','Closing rate'),('ap','Submitted AP'),('ap_per_hour','AP per dialing hour'),('profit_per_hour','Profit per dialing hour')] %}
+{% block content %}
+{{ filterbar(opts, presets, preset, ['metric']) }}
+<div class="callout callout-warn">{{ icon('shield-check', 18) }}<div>These patterns describe when <em>your</em> calls connected and converted. They are not a reason to call more often or outside permitted hours — consent, do-not-call status and calling-hour rules always come first.</div></div>
+<section class="kpi-grid mb-3">
+  <div class="kpi"><div class="kpi-label">Prime hours available / week {{ tip('Prime-window hours on your working days (last 4 weeks average).') }}</div><div class="kpi-value">{{ prime_avail_week|num(1) }}</div></div>
+  <div class="kpi"><div class="kpi-label">Prime hours dialed / week</div><div class="kpi-value">{{ prime_used_week|num(1) }}</div></div>
+  <div class="kpi"><div class="kpi-label">Prime hours left unused / week</div><div class="kpi-value text-warn">{{ unused|num(1) }}</div></div>
+  <div class="kpi"><div class="kpi-label">Your best pickup hour {{ tip('Producer local hour with the highest pickup rate (at least 20 dials).') }}</div><div class="kpi-value">{% if best_hour %}{{ (best_hour[0] % 12) or 12 }} {{ 'AM' if best_hour[0] < 12 else 'PM' }}{% else %}N/A{% endif %}</div><div class="kpi-foot"><span class="kpi-sub">{% if best_hour %}{{ (best_hour[1] * 100)|round(1) }}% pickups{% endif %}</span></div></div>
+</section>
+
+<div class="card mb-3"><div class="card-head"><h2>Hourly heatmap (your local time)</h2>
+  <form method="get" data-autosubmit>{% for k_, v in request.args.items() if k_ != 'metric' %}<input type="hidden" name="{{ k_ }}" value="{{ v }}">{% endfor %}
+    <select name="metric" class="form-select form-select-sm" aria-label="Heatmap metric">{% for k_, l in METRICS %}<option value="{{ k_ }}" {% if metric == k_ %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form></div>
+  <div class="table-wrap"><table class="table heatmap"><thead><tr><th></th>{% for h in hours %}<th class="text-center small">{{ (h % 12) or 12 }}{{ 'a' if h < 12 else 'p' }}</th>{% endfor %}</tr></thead><tbody>
+  {% for row in heat %}<tr><th class="small">{{ ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][loop.index0] }}</th>
+    {% for v, n in row %}{% set strength = ((v / vmax) if (v is not none and vmax) else 0)|float %}
+    <td class="heat small" style="{% if v is not none %}background: color-mix(in srgb, var(--primary) {{ (strength * 70 + 6)|round|int }}%, transparent);{% if strength > 0.6 %} color: #fff;{% endif %}{% endif %}" title="{{ n }} dials">{% if v is none %}<span class="na">·</span>{% elif metric in ('dials',) %}{{ v }}{% elif metric in ('ap','ap_per_hour','profit_per_hour') %}{{ v|money }}{% else %}{{ v|round|int }}%{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted px-4">Cells with too little data show a dot. Rates are based on the dials made in that hour; AP and profit follow each sale back to the dial that started it.</p></div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>Pickup rate by call attempt number</h2>{{ tip('Share of dials that were picked up, by which attempt it was for that lead.') }}</div>{{ chart('cAttempt', attempt_chart, 230, 'Pickup rate by attempt number') }}<p class="small muted px-4">Dials per attempt: {{ attempt_n|join(', ') }}. Diminishing returns on later attempts are a signal to rest a lead, not to call it more.</p></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>Pickup rate by hour</h2>{{ tip('Your local hour vs. the prospect’s local hour (from their state/time zone; DST-aware). Hours with fewer than 5 dials are hidden.') }}</div>{{ chart('cHour', hour_chart, 230, 'Pickup rate by hour') }}</div></div>
+</div>
+
+<h2 class="section-title">Dialing windows {% if f.channel_id %}for the selected lead type{% endif %}</h2>
+<div class="card mb-3"><div class="table-wrap"><table class="table"><thead><tr><th>Window</th><th class="num">Dial hours</th><th class="num">Dials</th><th class="num">Pickup ratio</th><th class="num">Pickup → appt/pres.</th><th class="num">Closing</th><th class="num">Dials/hr</th><th class="num">AP / dial hr</th></tr></thead><tbody>
+{% for label, kk in windows %}<tr><td>{{ label }}</td><td class="num">{{ kk.dial_hours|num(1) }}</td><td class="num">{{ kk.event_dials }}</td><td class="num">{{ kk.pickup_ratio|pct }}</td><td class="num">{{ kk.pickup_conversion|pct }}</td><td class="num">{{ kk.closing_ratio|pct }}</td><td class="num">{{ kk.dials_per_hour|num(1) }}</td><td class="num">{{ kk.ap_per_dial_hour|money if kk.ap_per_dial_hour is not none else 'N/A' }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+
+<h2 class="section-title">By lead type</h2>
+<div class="card mb-3"><div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Lead type</th><th data-sort="num" class="num">Dials</th><th data-sort="num" class="num">Pickup ratio</th><th data-sort="num" class="num">Pickup → appt/pres.</th><th data-sort="num" class="num">Closing</th><th data-sort="num" class="num">Avg AP</th><th data-sort="num" class="num">AP / dial hr</th><th data-sort="num" class="num">CB-adjusted profit / dial hr {{ tip('Contribution profit (net cash commission after chargebacks − acquisition and direct costs) of leads of this type ÷ their dialing hours.') }}</th></tr></thead><tbody>
+{% for label, kk in lead_types %}{% set cp = cb_profit.get(label) %}<tr><td>{{ label }}</td><td class="num">{{ kk.event_dials }}</td><td class="num" data-value="{{ kk.pickup_ratio.rate or 0 }}">{{ kk.pickup_ratio|pct }}{% if kk.event_dials < 20 %} <span class="pill pill-neutral">n={{ kk.event_dials }}</span>{% endif %}</td>
+  <td class="num" data-value="{{ kk.pickup_conversion.rate or 0 }}">{{ kk.pickup_conversion|pct }}</td><td class="num" data-value="{{ kk.closing_ratio.rate or 0 }}">{{ kk.closing_ratio|pct }}</td>
+  <td class="num">{{ kk.avg_submitted_ap|money if kk.avg_submitted_ap is not none else 'N/A' }}</td><td class="num">{{ kk.ap_per_dial_hour|money if kk.ap_per_dial_hour is not none else 'N/A' }}</td>
+  <td class="num">{% if cp is not none and kk.dial_hours > 0 %}{{ (cp / kk.dial_hours)|money }}{% else %}N/A{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>Vendors — pickups per 100 dials</h2></div><div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Vendor</th><th data-sort="num" class="num">Dials</th><th data-sort="num" class="num">Pickups / 100 dials</th></tr></thead><tbody>
+  {% for label, kk in vendors %}<tr><td>{{ label }}</td><td class="num">{{ kk.event_dials }}</td><td class="num">{{ kk.pickup_ratio|pct }}</td></tr>{% endfor %}</tbody></table></div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>Batches — presentations per 100 pickups</h2></div><div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Batch</th><th data-sort="num" class="num">Pickups</th><th data-sort="num" class="num">Presentations / 100 pickups</th></tr></thead><tbody>
+  {% for label, kk in batches %}<tr><td>{{ label }}</td><td class="num">{{ kk.event_pickups }}</td><td class="num">{{ kk.immediate_presentation_ratio|pct }}</td></tr>{% endfor %}</tbody></table></div><p class="small muted px-4">Immediate presentations on the pickup call; appointment-based presentations appear in the funnel.</p></div></div>
+</div>
+<div class="row g-3">
+  {% for title_, data in [('Pickup rate by lead freshness', fresh), ('Pickup rate by days since acquisition', age)] %}
+  <div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>{{ title_ }}</h2></div><div class="table-wrap"><table class="table"><thead><tr><th>Group</th><th class="num">Dials</th><th class="num">Pickup rate</th></tr></thead><tbody>
+  {% for g, v in data|dictsort %}<tr><td>{{ g }}</td><td class="num">{{ v[0] }}</td><td class="num">{{ ((v[1] * 100 / v[0])|round(1) ~ '%') if v[0] else 'N/A' }}</td></tr>{% endfor %}</tbody></table></div></div></div>{% endfor %}
+</div>
+{% endblock %}

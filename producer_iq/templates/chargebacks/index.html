@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "macros.html" import tip, pill, chart, field, empty, delete_button, csrf, status_badge %}
+{% set title = "Chargeback Risk" %}
+{% block content %}
+<section class="kpi-hero mb-3">
+  <div class="kpi kpi-big"><div class="kpi-label">Historical chargebacks {{ tip('All chargebacks recorded, net of reversals.') }}</div><div class="kpi-value text-bad">{{ totals.chargebacks|money }}</div><div class="kpi-foot"><span class="kpi-sub">{{ n_cb }} policies charged back</span></div></div>
+  <div class="kpi kpi-big"><div class="kpi-label">Unearned advances {{ tip('Advance dollars on in-force policies not yet earned by paid premium months.') }}</div><div class="kpi-value text-warn">{{ totals.unearned|money }}</div></div>
+  <div class="kpi kpi-big"><div class="kpi-label">Maximum exposure {{ tip('Worst case: every unearned advance inside its chargeback period is charged back, plus expected chargebacks on terminated policies not yet posted.') }}</div><div class="kpi-value text-bad">{{ max_exposure|money }}</div><div class="kpi-foot"><span class="kpi-sub">pending posted: {{ totals.pending_chargeback|money }}</span></div></div>
+  <div class="kpi kpi-big"><div class="kpi-label">Reserve {{ 'surplus' if shortfall >= 0 else 'shortfall' }} {{ tip('Actual reserve balance − suggested reserve under the selected scenario.') }}</div><div class="kpi-value {{ 'text-good' if shortfall >= 0 else 'text-bad' }}">{{ shortfall|money }}</div><div class="kpi-foot">{{ pill(('Covered' if shortfall >= 0 else 'Underfunded'), 'good' if shortfall >= 0 else 'bad', 'circle-check' if shortfall >= 0 else 'triangle-alert') }}</div></div>
+</section>
+
+<div class="row g-3">
+<div class="col-lg-5" id="reserve"><div class="card h-100"><div class="card-head"><h2>{{ icon('piggy-bank', 18) }} Reserve calculator</h2><span class="forecast-badge">Estimate</span></div>
+  <form method="post" action="{{ url_for('chargebacks.reserve') }}" class="card-body pt-1">{{ csrf() }}
+    <div class="row g-2">
+      <div class="col-6"><label class="form-label" for="rb">Actual reserve balance</label><div class="input-group"><span class="input-group-text">$</span><input id="rb" class="form-control" name="reserve_balance" inputmode="decimal" value="{{ '%.2f'|format(reserve) }}"></div></div>
+      <div class="col-6"><label class="form-label" for="rs">Scenario</label><select id="rs" class="form-select" name="reserve_scenario">
+        {% for k, v in scenarios.items() %}<option value="{{ k }}" {% if scen == k %}selected{% endif %}>{{ k|capitalize }} ({{ v|num(1) }}%)</option>{% endfor %}
+        <option value="custom" {% if scen == 'custom' %}selected{% endif %}>Custom</option></select></div>
+      <div class="col-6"><label class="form-label" for="cr">Custom rate (%)</label><input id="cr" class="form-control" name="custom_reserve_rate" inputmode="decimal" value="{{ settings.custom_reserve_rate or '' }}"></div>
+      <div class="col-6 d-flex align-items-end"><button class="btn btn-primary w-100">Update</button></div>
+    </div>
+    <dl class="stat-list mt-3 mb-0">
+      <div><dt>Assumed chargeback rate</dt><dd>{{ rate|num(1) }}%</dd></div>
+      <div><dt>Estimated exposure</dt><dd>{{ est|money }}</dd></div>
+      <div><dt>Suggested reserve</dt><dd>{{ est|money }}</dd></div>
+      <div><dt>Your observed rate</dt><dd>{{ observed|pct if observed is not none else 'N/A' }}</dd></div>
+    </dl>
+    <p class="small muted mt-2 mb-0">Estimated exposure = maximum exposure × the scenario’s assumed share of exposure that turns into chargebacks. Scenarios are assumptions, not predictions.</p>
+  </form></div></div>
+<div class="col-lg-7"><div class="card h-100"><div class="card-head"><h2>Sensitivity: impact at different chargeback rates</h2><span class="forecast-badge">Scenario</span></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Chargeback rate</th><th class="num">Estimated chargebacks</th><th class="num">Reserve after</th><th>Coverage</th></tr></thead><tbody>
+  {% for r, amt, left in sensitivity %}<tr><td>{{ r }}%</td><td class="num">{{ amt|money }}</td><td class="num {{ 'text-good' if left >= 0 else 'text-bad' }}">{{ left|money }}</td>
+    <td>{% if left >= 0 %}{{ pill('Covered', 'good', 'check') }}{% else %}{{ pill('Short ' ~ (-left)|money, 'bad', 'triangle-alert') }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {{ chart('cCbTrend', {'type':'bar','labels':trend.months,'money':true,'datasets':[{'label':'Chargebacks','data':trend['values'],'color':'bad'}]}, 180, 'Chargebacks by month') }}
+</div></div>
+</div>
+
+<h2 class="section-title">{{ icon('shield-alert', 18) }} Policies flagged for chargeback risk</h2>
+<div class="card mb-3">{% if flagged %}
+<p class="small muted px-4 pt-3 mb-2">Flags use objective policy and payment facts only — never age, health, disability or other personal characteristics. Each flag explains why.</p>
+<div class="table-wrap"><table class="table"><thead><tr><th>Policy</th><th>Status</th><th class="num">Unearned</th><th>Why flagged</th></tr></thead><tbody>
+{% for p, m, fl, lvl in flagged %}<tr><td><a href="{{ url_for('policies.detail', policy_id=p.id) }}">{{ p.label }}</a><div class="cell-sub">{{ p.carrier.name if p.carrier }}</div></td>
+  <td>{{ pill(lvl|capitalize ~ ' risk', {'high':'bad','medium':'warn','low':'neutral'}[lvl], 'triangle-alert') }}</td><td class="num">{{ m.unearned|money2 }}</td>
+  <td><ul class="flag-list">{% for f, why in fl %}<li><strong>{{ flag_info[f][0] }}:</strong>&nbsp;{{ why }}</li>{% endfor %}</ul></td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('shield-check', 'No policies flagged', 'No in-force policy currently shows a payment or lapse warning sign.') }}{% endif %}</div>
+
+<h2 class="section-title">Chargeback rates {{ tip('Policy-based: placed policies with a chargeback ÷ placed policies in the group. Dollar-based: chargeback dollars ÷ gross commission paid on the same policies.') }}</h2>
+<div class="row g-3">
+{% for key, label, rows in groups %}
+<div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>By {{ label|lower }}</h2></div>
+  {% if rows %}<div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">{{ label }}</th><th data-sort="num" class="num">Placed</th><th data-sort="num" class="num">Charged back</th><th data-sort="num" class="num">Policy rate</th><th data-sort="num" class="num">$ rate</th><th data-sort="num" class="num">Chargebacks</th><th data-sort="num" class="num">Exposure</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.key }}</td><td class="num">{{ r.eligible }}</td><td class="num">{{ r.charged }}</td><td class="num" data-value="{{ r.policy_rate.rate or 0 }}">{{ r.policy_rate|pct }}{% if r.eligible < 20 %} <span class="pill pill-neutral" title="Small sample">n={{ r.eligible }}</span>{% endif %}</td>
+    <td class="num" data-value="{{ r.dollar_rate or 0 }}">{{ r.dollar_rate|pct }}</td><td class="num">{{ r.cb|money }}</td><td class="num">{{ r.exposure|money }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="small muted px-4">No placed policies yet.</p>{% endif %}</div></div>
+{% endfor %}
+</div>
+
+<div class="row g-3 mt-1">
+<div class="col-lg-8"><div class="card"><div class="card-head"><h2>Chargeback transactions</h2></div>
+{% if cb_txns %}<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Policy</th><th>Type</th><th class="num">Amount</th><th>Reason</th><th></th></tr></thead><tbody>
+{% for t in cb_txns %}<tr><td>{{ t.txn_date|fdate }}</td><td><a href="{{ url_for('policies.detail', policy_id=t.policy_id) }}">{{ t.policy.label if t.policy }}</a></td>
+<td>{{ pill('Chargeback' if t.kind == 'chargeback' else 'Reversal', 'bad' if t.kind == 'chargeback' else 'good') }}</td><td class="num">{{ t.amount|money2 }}</td><td class="small">{{ t.reason.name if t.reason }}</td>
+<td class="text-end">{{ delete_button(url_for('chargebacks.delete', txn_id=t.id), 'this chargeback entry', '', 'btn btn-sm btn-link text-danger') }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="small muted px-4">None recorded.</p>{% endif %}</div></div>
+<div class="col-lg-4"><form method="post" action="{{ url_for('chargebacks.new') }}" class="card card-body" novalidate>{{ form.hidden_tag() }}<h2 class="h6">Record chargeback or reversal</h2>
+  {{ field(form.policy_id) }}{{ field(form.txn_date) }}{{ field(form.kind) }}{{ field(form.amount) }}{{ field(form.reason_id) }}{{ field(form.reference) }}
+  <button class="btn btn-danger">Save</button></form></div>
+</div>
+<p class="disclaimer">Projected and estimated chargebacks are scenarios based on your assumptions and recorded data, not guaranteed outcomes.</p>
+{% endblock %}

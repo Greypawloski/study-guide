@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, field, pill, empty, csrf %}
+{% set title = "Carriers & products" %}
+{% block subnav %}{{ tabs(subtabs, 'carriers') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+<div class="col-lg-8">{% if rows %}{% for c in rows %}
+  <div class="card mb-3"><div class="card-head"><h2>{{ c.name }} {% if not c.active %}{{ pill('inactive','neutral') }}{% endif %}</h2>
+    <form method="post" action="{{ url_for('commissions.carrier_toggle', cid=c.id) }}">{{ csrf() }}<button class="btn btn-sm btn-outline-secondary">{{ 'Deactivate' if c.active else 'Activate' }}</button></form></div>
+    {% if c.products %}<div class="table-wrap"><table class="table"><thead><tr><th>Product</th><th>Category</th><th class="num">Commissionable</th><th></th></tr></thead><tbody>
+    {% for p in c.products %}<tr><td>{{ p.name }}{% if not p.active %} {{ pill('inactive','neutral') }}{% endif %}</td><td>{{ p.category.name if p.category else '—' }}</td><td class="num">{{ p.commissionable_pct|num(0) }}%</td>
+      <td class="text-end"><form method="post" action="{{ url_for('commissions.product_toggle', pid=p.id) }}">{{ csrf() }}<button class="btn btn-sm btn-link">{{ 'Deactivate' if p.active else 'Activate' }}</button></form></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="small muted px-4">No products yet.</p>{% endif %}</div>
+{% endfor %}{% else %}<div class="card">{{ empty('building-2', 'No carriers yet', 'Add the carriers you write with, then their products.') }}</div>{% endif %}</div>
+<div class="col-lg-4">
+  <form method="post" class="card card-body mb-3" novalidate>{{ cform.hidden_tag() }}<input type="hidden" name="which" value="carrier"><h2 class="h6">Add carrier</h2>{{ field(cform.name) }}{{ field(cform.notes) }}<button class="btn btn-primary btn-sm">Add carrier</button></form>
+  <form method="post" class="card card-body" novalidate>{{ pform.hidden_tag() }}<input type="hidden" name="which" value="product"><h2 class="h6">Add product</h2>{{ field(pform.carrier_id) }}{{ field(pform.name) }}{{ field(pform.category_id) }}{{ field(pform.commissionable_pct, help='Share of premium that is commissionable (e.g. policy fees excluded).') }}<button class="btn btn-primary btn-sm">Add product</button></form>
+</div></div>
+{% endblock %}

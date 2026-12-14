@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, pill, empty, delete_button %}
+{% set title = "Commission schedules" %}
+{% block subnav %}{{ tabs(subtabs, 'schedules') }}{% endblock %}
+{% block content %}
+<div class="toolbar"><p class="small muted mb-0">Schedules are matched to new applications by product (most specific), then carrier, within their effective dates. The example defaults (100% first year, 75% advance over 9 months, deferred months 10–12) are editable assumptions, not carrier rules.</p>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('commissions.schedule_form') }}">{{ icon('plus', 15) }} New schedule</a></div>
+<div class="card">{% if rows %}<div class="table-wrap"><table class="table"><thead><tr><th>Schedule</th><th>Applies to</th><th class="num">FY %</th><th class="num">Advance</th><th class="num">Renewal</th><th>Chargebacks</th><th class="num">Deduction</th><th>Effective</th><th></th></tr></thead><tbody>
+{% for s in rows %}<tr><td><strong>{{ s.name }}</strong>{% if not s.active %} {{ pill('inactive','neutral') }}{% endif %}<div class="cell-sub">{{ s.contract or '' }}</div></td>
+  <td class="small">{{ s.carrier.name if s.carrier }}{% if s.product %} — {{ s.product.name }}{% else %} (all products){% endif %}</td>
+  <td class="num">{{ s.fy_rate|num(1) }}%</td><td class="num">{{ s.advance_pct|num(0) }}% / {{ s.advance_months }} mo</td><td class="num">{{ s.renewal_rate|num(1) }}% × {{ s.renewal_years }}y</td>
+  <td class="small">{{ s.chargeback_months }} mo, {{ 'pro-rata' if s.chargeback_method == 'prorata' else 'table' }}</td><td class="num">{{ s.deduction_pct|num(1) }}%</td>
+  <td class="small">{{ s.effective_from|fdate or 'any' }} → {{ s.effective_to|fdate or 'open' }}</td>
+  <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('commissions.schedule_form', sid=s.id) }}">Edit</a> {{ delete_button(url_for('commissions.schedule_delete', sid=s.id), 'this schedule', '') }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('percent', 'No schedules yet', 'Without a schedule, new policies use the default example terms. Add one per carrier or product contract.', url_for('commissions.schedule_form'), 'Add schedule') }}{% endif %}</div>
+{% endblock %}

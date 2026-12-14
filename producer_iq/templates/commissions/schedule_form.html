@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, field %}
+{% set title = "Edit schedule" if s else "New commission schedule" %}
+{% block subnav %}{{ tabs(subtabs, 'schedules') }}{% endblock %}
+{% block content %}
+<form method="post" class="card card-body" style="max-width: 900px" novalidate>{{ form.hidden_tag() }}
+  <div class="row"><div class="col-sm-6">{{ field(form.name) }}</div><div class="col-sm-6">{{ field(form.contract) }}</div>
+    <div class="col-sm-6">{{ field(form.carrier_id) }}</div><div class="col-sm-6">{{ field(form.product_id) }}</div></div>
+  <div class="form-section"><h3>{{ icon('percent', 16) }} First year</h3><div class="row">
+    <div class="col-sm-3">{{ field(form.fy_rate) }}</div><div class="col-sm-3">{{ field(form.advance_pct) }}</div><div class="col-sm-3">{{ field(form.advance_months, help='Months the advance covers.') }}</div><div class="col-sm-3">{{ field(form.earning_months, help='Vesting period for first-year commission.') }}</div></div>
+    <p class="small muted">Example: $100/month premium → $1,200 annualized → at 100% the first-year commission is $1,200; a 75% advance pays $900 up front (months 1–9) and the remaining $300 is deferred and paid as earned in months 10–12.</p></div>
+  <div class="form-section"><h3>{{ icon('repeat', 16) }} Renewals, chargebacks, deductions</h3><div class="row">
+    <div class="col-sm-3">{{ field(form.renewal_rate) }}</div><div class="col-sm-3">{{ field(form.renewal_years) }}</div><div class="col-sm-3">{{ field(form.chargeback_months) }}</div><div class="col-sm-3">{{ field(form.chargeback_method) }}</div>
+    <div class="col-sm-6">{{ field(form.chargeback_table) }}</div><div class="col-sm-3">{{ field(form.deduction_pct) }}</div><div class="col-sm-3">{{ field(form.payment_delay_days) }}</div>
+    <div class="col-sm-4">{{ field(form.effective_from) }}</div><div class="col-sm-4">{{ field(form.effective_to) }}</div><div class="col-sm-4 pt-sm-4">{{ field(form.active) }}</div></div></div>
+  <div class="d-flex gap-2"><button class="btn btn-primary">Save schedule</button><a class="btn btn-link" href="{{ url_for('commissions.schedules') }}">Cancel</a></div>
+</form>
+{% endblock %}

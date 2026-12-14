@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, empty, pill, csrf %}
+{% set title = "Leads" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div class="chips" role="group" aria-label="Quick views">
+    {% set v = request.args.get('view', '') %}
+    {% for key, label in [('', 'All'), ('prospecting', 'Prospecting queue'), ('unworked', 'Unworked'), ('followup', 'Follow-up due'), ('dnc', 'Do not contact')] %}
+    <a class="chip {% if v == key %}pill-primary{% endif %}" href="{{ url_for('leads.index', view=key or None) }}" {% if v == key %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('leads.export', **request.args) }}">{{ icon('download', 15) }} Export CSV</a>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('leads.new') }}">{{ icon('plus', 15) }} New lead</a>
+  </div>
+</div>
+<div class="card">
+  <form class="table-tools" method="get" data-autosubmit>
+    <input type="hidden" name="view" value="{{ request.args.get('view', '') }}">
+    <div class="search">{{ icon('search', 15) }}<input class="form-control form-control-sm" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search name, phone, ID, city, ZIP" aria-label="Search leads"></div>
+    {% for name, opts in filters.items() %}
+    <select name="{{ name }}" class="form-select form-select-sm w-auto" aria-label="{{ opts[0][1] }}">
+      {% for val, l in opts %}<option value="{{ val }}" {% if request.args.get(name) == val|string and val != '' %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    {% endfor %}
+    {% if tags %}<select name="tag" class="form-select form-select-sm w-auto" aria-label="Tag"><option value="">All tags</option>{% for t in tags %}<option {% if request.args.get('tag') == t.name %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>{% endif %}
+    <span class="small muted ms-auto">{{ total }} lead{{ '' if total == 1 else 's' }}</span>
+  </form>
+
+  <form id="bulkBar" class="table-tools" method="post" action="{{ url_for('leads.bulk') }}" hidden data-confirm="Apply this bulk action to the selected leads?">
+    {{ csrf() }}
+    <strong><span id="bulkCount">0</span> selected</strong>
+    <select name="action" class="form-select form-select-sm w-auto" aria-label="Bulk action">
+      <option value="stage">Move to stage…</option><option value="tag">Add tag…</option><option value="sales_method">Set sales method…</option>
+      <option value="cost">Spread a total cost…</option><option value="dnc">Mark do-not-contact</option><option value="delete">Delete</option>
+    </select>
+    <select name="stage" class="form-select form-select-sm w-auto" aria-label="Stage">{% for k, l, _ in stages %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <select name="reason_id" class="form-select form-select-sm w-auto" aria-label="Lost reason"><option value="">Reason (optional)</option>{% for r in lost_reasons %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+    <input name="tag" class="form-control form-control-sm w-auto" placeholder="Tag" aria-label="Tag">
+    <select name="sales_method_id" class="form-select form-select-sm w-auto" aria-label="Sales method">{% for s in sales_methods %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+    <input name="total_cost" class="form-control form-control-sm w-auto" placeholder="Total $" inputmode="decimal" aria-label="Total cost to spread">
+    <button class="btn btn-sm btn-primary" type="submit">Apply</button>
+  </form>
+
+  {% if leads %}
+  <div class="table-wrap">
+  <table class="table" data-table>
+    <thead><tr>
+      <th style="width:32px"><input type="checkbox" class="form-check-input" data-check-all=".row-check" aria-label="Select all"></th>
+      <th data-sort="text">Lead</th><th data-sort="text">Stage</th><th data-sort="text" class="hide-sm">Classification</th>
+      <th data-sort="text" class="hide-sm">Source</th><th data-sort="num" class="num hide-sm">Cost</th>
+      <th data-sort="num" class="num hide-sm">Attempts</th><th data-sort="text">Follow-up</th><th data-sort="text" class="hide-sm">Received</th>
+    </tr></thead>
+    <tbody>
+    {% for l in leads %}
+      <tr class="{% if l.dnc %}row-dnc{% endif %}">
+        <td><input type="checkbox" class="form-check-input row-check" value="{{ l.id }}" aria-label="Select {{ l.name }}"></td>
+        <td><a href="{{ url_for('leads.detail', lead_id=l.id) }}"><strong>{{ l.name }}</strong></a>
+          <div class="cell-sub">{{ l.code }}{% if l.city %} · {{ l.city }}{% endif %}{% if l.state %}, {{ l.state }}{% endif %}
+          {% if l.dnc %} {{ pill('DNC', 'bad', 'ban') }}{% endif %}{% if l.duplicate_of_id %} {{ pill('Duplicate', 'warn', 'copy') }}{% endif %}
+          {% for t in l.tags %} <span class="pill pill-neutral">#{{ t.name }}</span>{% endfor %}</div></td>
+        <td data-value="{{ l.status }}">{{ stage_labels[l.status] }}</td>
+        <td class="hide-sm small">{{ l.channel.name if l.channel else '—' }}</td>
+        <td class="hide-sm small">{{ l.source.name if l.source else '—' }}</td>
+        <td class="num hide-sm" data-value="{{ l.cost }}">{{ l.cost|money2 }}</td>
+        <td class="num hide-sm">{{ l.contact_attempts }}</td>
+        <td data-value="{{ l.next_followup or '' }}">{% if l.next_followup %}<span class="{% if l.next_followup <= today %}text-bad fw-semibold{% endif %}">{% if l.next_followup < today %}{{ icon('clock-alert', 13) }} {% endif %}{{ l.next_followup|fdate('%b %d') }}</span>{% else %}<span class="na">—</span>{% endif %}</td>
+        <td class="hide-sm small" data-value="{{ l.acquired_date }}">{{ l.acquired_date|fdate }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="d-flex justify-content-between align-items-center p-3 small" aria-label="Pages">
+    <span class="muted">Page {{ page }} of {{ pages }}</span>
+    <span>{% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.index', **dict(request.args, page=page-1)) }}">Previous</a>{% endif %}
+    {% if page < pages %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.index', **dict(request.args, page=page+1)) }}">Next</a>{% endif %}</span>
+  </nav>{% endif %}
+  {% else %}
+    {% if request.args %}{{ empty('search-x', 'No leads match', 'Try clearing a filter or search term.', url_for('leads.index'), 'Clear filters') }}
+    {% else %}{{ empty('users', 'No leads yet', 'Add leads one at a time, import a CSV from your vendor, or load demo data from Settings.', url_for('leads.new'), 'Add your first lead') }}{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

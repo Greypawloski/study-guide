@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, chart, empty, csrf, delete_button %}
+{% set title = "Capital allocation simulator" %}
+{% block subnav %}{{ tabs(subtabs, 'allocation') }}{% endblock %}
+{% block content %}
+<div class="callout callout-warn">{{ icon('triangle-alert', 18) }}<div><strong>Simulation.</strong> Expected outcomes come from your historical per-lead economics with diminishing returns as volume grows (later leads convert worse). Ranges use the 95% confidence interval of each channel’s paid-policy conversion. Nothing here guarantees results.</div></div>
+<form method="post" class="card card-body mb-3">{{ csrf() }}
+  <div class="row g-2 align-items-end">
+    <div class="col-12"><span class="form-label d-block">Budget</span><div class="chips">{% for b in budgets %}<label class="chip"><input type="radio" class="form-check-input me-1" name="budget" value="{{ b }}" {% if budget == b %}checked{% endif %}>{{ b|money }}</label>{% endfor %}
+      <input class="form-control form-control-sm" style="width:130px" name="custom_budget" placeholder="Custom $" inputmode="decimal" value="{{ form.get('custom_budget', '') }}" aria-label="Custom budget"></div></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="obj">Objective</label><select id="obj" name="objective" class="form-select form-select-sm">{% for k, l in objectives.items() %}<option value="{{ k }}" {% if objective == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="dim">Channels by</label><select id="dim" name="dimension" class="form-select form-select-sm">{% for k, l in [('channel','Lead classification'),('source','Lead source'),('vendor','Vendor'),('medium','Analog vs. digital'),('round','Solicitation round')] %}<option value="{{ k }}" {% if dim == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="rp">Cash reserve held back (%) {{ tip('Share of the budget kept as a chargeback / cash reserve and not spent on leads.') }}</label><input id="rp" name="reserve_pct" class="form-control form-control-sm" value="{{ reserve_pct }}" inputmode="decimal"></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="mh">Available working hours</label><input id="mh" name="max_hours" class="form-control form-control-sm" value="{{ max_hours if max_hours is not none else '' }}" placeholder="No limit" inputmode="decimal"></div>
+  </div>
+  {% if chans %}
+  <details class="mt-3"><summary class="small fw-semibold">Channel assumptions (from history — override any value) & manual split</summary>
+  <div class="table-wrap mt-2"><table class="table"><thead><tr><th>Channel</th><th>Manual %</th><th>Cost/lead</th><th>Paid conv. %</th><th>Avg AP</th><th>FY %</th><th>Adv %</th><th>CB rate %</th><th>Hours/lead</th><th>Available</th><th>Min qty</th><th>Exclude</th></tr></thead><tbody>
+  {% for c in chans %}<tr><td><strong>{{ c.label }}</strong><div class="cell-sub">n={{ c.sample }} · {{ c.source }}</div></td>
+    {% for f, v in [('pct', form.get(c.key ~ '__pct', '')), ('cpl', c.cpl|round(2)), ('paid_rate', (c.paid_rate*100)|round(2)), ('avg_ap', c.avg_ap|round(0)), ('fy_rate', c.fy_rate|round(0)), ('advance_pct', c.advance_pct|round(0)), ('cb_rate', (c.cb_rate*100)|round(1)), ('hours', c.hours_per_lead|round(2)), ('available', c.available), ('min_qty', c.min_qty)] %}
+    <td><input class="form-control form-control-sm" style="width: 76px" name="{{ c.key }}__{{ f }}" value="{{ v }}" inputmode="decimal" aria-label="{{ c.label }} {{ f }}"></td>{% endfor %}
+    <td><input type="checkbox" class="form-check-input" name="{{ c.key }}__exclude" value="1" aria-label="Exclude {{ c.label }}"></td></tr>{% endfor %}
+  </tbody></table></div></details>{% endif %}
+  <div class="d-flex gap-2 flex-wrap mt-3"><button class="btn btn-primary btn-sm" type="submit">{{ icon('sparkles', 14) }} Run simulation</button>
+    <input class="form-control form-control-sm w-auto" name="name" placeholder="Scenario name (optional)" aria-label="Scenario name"><button class="btn btn-outline-secondary btn-sm" name="save" value="1">Save scenario</button></div>
+</form>
+{% if results %}
+<div class="card mb-3"><div class="card-head"><h2>Expected profit by allocation (low / expected / high)</h2><span class="forecast-badge">Simulation</span></div>{{ chart('cAlloc', chart_data, 60 + results|length * 54, 'Allocation outcomes') }}</div>
+{% for label, r, q in results %}
+<div class="card mb-3"><div class="card-head"><h2>{{ label }}</h2><span class="small muted">spend {{ r.cost|money }} · {{ r.lines|map(attribute='leads')|sum }} leads</span></div>
+  <dl class="stat-list">
+    <div><dt>Expected net profit</dt><dd class="{{ 'text-good' if r.profit >= 0 else 'text-bad' }}">{{ r.profit|money }}</dd></div>
+    <div><dt>Range (95% conv. CI)</dt><dd>{{ r.profit_low|money }} to {{ r.profit_high|money }}</dd></div>
+    <div><dt>Paid policies</dt><dd>{{ r.paid|num(1) }}</dd></div><div><dt>Issued AP</dt><dd>{{ r.ap|money }}</dd></div>
+    <div><dt>Advances</dt><dd>{{ r.advances|money }}</dd></div><div><dt>Earned (yr 1)</dt><dd>{{ r.earned|money }}</dd></div>
+    <div><dt>Chargeback exposure</dt><dd class="text-bad">{{ r.exposure|money }}</dd></div><div><dt>ROI</dt><dd>{{ r.roi|pct(0) }}</dd></div>
+    <div><dt>Hours needed</dt><dd>{{ r.hours|num(0) }}</dd></div><div><dt>Profit / hour</dt><dd>{{ r.profit_per_hour|money2 if r.profit_per_hour is not none else 'N/A' }}</dd></div>
+  </dl>
+  {% if r.lines %}<div class="table-wrap"><table class="table"><thead><tr><th>Channel</th><th class="num">Leads</th><th class="num">Spend</th><th class="num">Paid</th><th class="num">Profit</th><th class="num">Range</th></tr></thead><tbody>
+  {% for x in r.lines %}<tr><td>{{ x.channel.label }}</td><td class="num">{{ x.leads }}</td><td class="num">{{ x.cost|money }}</td><td class="num">{{ x.paid|num(1) }}</td><td class="num">{{ x.profit|money }}</td><td class="num small">{{ x.low|money }} to {{ x.high|money }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if r.notes %}<ul class="small muted px-4">{% for n in r.notes|unique %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+</div>{% endfor %}
+{% elif not chans %}<div class="card">{{ empty('pie-chart', 'Not enough history yet', 'The simulator uses each channel’s recorded costs and conversions. Add leads with classifications and outcomes, or load the demo data in Settings.') }}</div>{% endif %}
+{% if saved %}<div class="card"><div class="card-head"><h2>Saved scenarios</h2></div><div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Saved</th><th class="num">Budget</th><th class="num">Expected profit</th><th class="num">Range</th><th></th></tr></thead><tbody>
+{% for sc, res in saved %}<tr><td>{{ sc.name }}<div class="cell-sub">{{ res.label }}</div></td><td>{{ sc.created_at|localdt('%b %d, %Y') }}</td><td class="num">{{ sc.budget|money }}</td><td class="num">{{ res.profit|float|money }}</td><td class="num small">{{ res.low|float|money }} to {{ res.high|float|money }}</td>
+<td class="text-end">{{ delete_button(url_for('goals.allocation_delete', sid=sc.id), 'this scenario', '', 'btn btn-sm btn-link text-danger') }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

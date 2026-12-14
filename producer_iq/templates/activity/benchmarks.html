@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, csrf, empty, pill %}
+{% set title = "Benchmarks & dialing windows" %}
+{% block subnav %}{{ tabs(subtabs, 'bench') }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+<div class="col-xl-8">
+  <div class="card mb-3"><div class="card-head"><h2>KPI benchmarks</h2>
+    <form method="post">{{ csrf() }}<input type="hidden" name="form" value="seed"><button class="btn btn-sm btn-outline-primary">Add default reference benchmarks</button></form></div>
+    <p class="small muted px-4">Your own reference values — not independently verified industry statistics. The most specific benchmark applies: lead type, then vendor, then acquisition method, then general. A second-chance mortgage benchmark never applies to other lead types.</p>
+    {% if rows %}<div class="table-wrap"><table class="table"><thead><tr><th>KPI</th><th>Applies to</th><th class="num">Minimum</th><th class="num">Target range</th><th class="num">Stretch</th><th>Source / set</th><th></th></tr></thead><tbody>
+    {% for b in rows %}<tr><td>{{ kpis|selectattr('0','equalto',b.kpi)|map(attribute='1')|first }}</td>
+      <td>{% if b.scope == 'general' %}{{ pill('General', 'neutral') }}{% else %}{{ pill(b.scope|capitalize, 'info') }} {{ names.get((b.scope, b.scope_id), '?') }}{% endif %}</td>
+      <td class="num">{{ b.min_value|num(1) if b.min_value is not none else '—' }}</td><td class="num">{{ b.target_low|num(1) if b.target_low is not none else '—' }}{% if b.target_high is not none %}–{{ b.target_high|num(1) }}{% else %}+{% endif %}</td>
+      <td class="num">{{ b.stretch|num(1) if b.stretch is not none else '—' }}</td><td class="small">{{ b.source }}<div class="cell-sub">{{ b.established|fdate }}{% if b.notes %} · {{ b.notes }}{% endif %}</div></td>
+      <td><form method="post" data-confirm="Remove this benchmark?">{{ csrf() }}<input type="hidden" name="form" value="delete"><input type="hidden" name="id" value="{{ b.id }}"><button class="btn btn-sm btn-link text-danger">Remove</button></form></td></tr>{% endfor %}
+    </tbody></table></div>{% else %}{{ empty('gauge', 'No benchmarks yet', 'Add the default reference benchmarks or define your own below.') }}{% endif %}
+  </div>
+  <form method="post" class="card card-body">{{ csrf() }}<input type="hidden" name="form" value="bench"><h2 class="h6">Add or update a benchmark</h2>
+    <div class="row g-2">
+      <div class="col-sm-6"><label class="form-label">KPI</label><select name="kpi" class="form-select form-select-sm">{% for k, l, f, h, t, s in kpis %}<option value="{{ k }}">{{ l }}{{ ' (%)' if f == 'ratio' else (' ($)' if f.startswith('money') else '') }}</option>{% endfor %}</select></div>
+      <div class="col-sm-3"><label class="form-label">Applies to</label><select name="scope" class="form-select form-select-sm"><option value="general">General</option><option value="channel">Lead type</option><option value="vendor">Vendor</option><option value="method">Acquisition method</option></select></div>
+      <div class="col-sm-3"><label class="form-label">Which one</label><select name="scope_id" class="form-select form-select-sm"><option value="">—</option>
+        <optgroup label="Lead types">{% for l in channels %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</optgroup>
+        <optgroup label="Vendors">{% for v in vendors %}<option value="{{ v.id }}">{{ v.name }}</option>{% endfor %}</optgroup>
+        <optgroup label="Methods">{% for m in methods %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</optgroup></select></div>
+      {% for f, l in [('min_value','Minimum acceptable'),('target_low','Target low'),('target_high','Target high (blank = open)'),('stretch','Stretch target')] %}<div class="col-6 col-sm-3"><label class="form-label">{{ l }}</label><input name="{{ f }}" class="form-control form-control-sm" inputmode="decimal"></div>{% endfor %}
+      <div class="col-sm-5"><label class="form-label">Source</label><input name="source" class="form-control form-control-sm" value="Producer-supplied" maxlength="120"></div>
+      <div class="col-sm-3"><label class="form-label">Established</label><input type="date" name="established" class="form-control form-control-sm"></div>
+      <div class="col-sm-4"><label class="form-label">Notes</label><input name="notes" class="form-control form-control-sm" maxlength="255"></div>
+    </div><button class="btn btn-primary btn-sm mt-2">Save benchmark</button></form>
+</div>
+<div class="col-xl-4">
+  <form method="post" class="card card-body mb-3">{{ csrf() }}<input type="hidden" name="form" value="windows"><h2 class="h6">Dialing windows ({{ tz }})</h2>
+    {% for w in windows %}<div class="row g-1 mb-2 align-items-end"><div class="col-12"><input name="label_{{ loop.index0 }}" class="form-control form-control-sm" value="{{ w.label }}" aria-label="Window name"></div>
+      <div class="col-4"><input type="time" name="start_{{ loop.index0 }}" class="form-control form-control-sm" value="{{ w.start }}" aria-label="Start"></div><div class="col-4"><input type="time" name="end_{{ loop.index0 }}" class="form-control form-control-sm" value="{{ w.end }}" aria-label="End"></div>
+      <div class="col-4"><label class="form-check small"><input type="checkbox" class="form-check-input" name="prime_{{ loop.index0 }}" value="1" {% if w.prime %}checked{% endif %}> Prime</label></div></div>{% endfor %}
+    <p class="small muted">Everything outside these is “Other hours”. Prime hours per working day: {{ prime_per_day }}. Windows are productivity benchmarks only, never permission to call.</p>
+    <button class="btn btn-primary btn-sm">Save windows</button></form>
+  <form method="post" class="card card-body">{{ csrf() }}<input type="hidden" name="form" value="planner"><h2 class="h6">Daily planner</h2>
+    <div class="row g-2"><div class="col-4"><label class="form-label small">Daily dial goal</label><input name="daily_dials" class="form-control form-control-sm" value="{{ planner.daily_dials }}"></div>
+      <div class="col-4"><label class="form-label small">Weekday weight</label><input name="weekday_weight" class="form-control form-control-sm" value="{{ planner.weekday_weight }}"></div>
+      <div class="col-4"><label class="form-label small">Weekend weight</label><input name="weekend_weight" class="form-control form-control-sm" value="{{ planner.weekend_weight }}"></div></div>
+    <h3 class="small fw-semibold mt-3">Monthly AP goal by lead type (optional)</h3>
+    {% for l in channels %}<div class="d-flex gap-2 align-items-center mb-1"><label class="small flex-grow-1" for="ltg_{{ l.id }}">{{ l.name }}</label><input id="ltg_{{ l.id }}" name="ltg_{{ l.id }}" class="form-control form-control-sm" style="width:100px" value="{{ planner.lead_type_goals.get(l.id|string, '') }}" inputmode="decimal"></div>{% endfor %}
+    <button class="btn btn-primary btn-sm mt-2">Save planner settings</button></form>
+</div></div>
+{% endblock %}

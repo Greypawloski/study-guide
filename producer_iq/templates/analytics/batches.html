@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, chart, maturity, empty %}
+{% set title = "Lead batch performance" %}
+{% block subnav %}{{ tabs(subtabs, 'batches') }}{% endblock %}
+{% block content %}
+{% if cards %}
+<div class="card mb-3"><div class="card-head"><h2>Investment vs. return by batch</h2><a class="small" href="{{ url_for('leads.batches') }}">Manage batches</a></div>{{ chart('cBatch', chart_data, 280, 'Batch investment versus return') }}</div>
+<div class="row g-3 mb-3">
+{% for b, m in cards %}
+<div class="col-md-6 col-xl-4"><div class="card cohort-card h-100">
+  <div class="d-flex justify-content-between gap-2"><h3><a href="{{ url_for('analytics.batch_detail', batch_id=b.id) }}">{{ b.name }}</a></h3>{{ maturity(m.maturity) }}</div>
+  <div class="small muted mb-2">{{ b.vendor.name if b.vendor else 'No vendor' }} · {{ b.purchase_date|fdate }} · {{ b.channel.name if b.channel else 'Unclassified' }}</div>
+  <div class="d-flex gap-4 flex-wrap">
+    <div><div class="small muted">Investment</div><div class="big-num">{{ m.investment|money }}</div></div>
+    <div><div class="small muted">Net cash profit</div><div class="big-num {{ 'text-good' if m.net_profit >= 0 else 'text-bad' }}">{{ m.net_profit|money }}</div></div>
+  </div>
+  <div class="mt-2"><div class="d-flex justify-content-between small"><span>Break-even progress</span><span>{{ m.recovery_pct|pct(0) }}</span></div>
+    {% set rec = (m.recovery_pct or 0)|float %}<div class="progress" role="progressbar" aria-valuenow="{{ rec|round }}" aria-valuemin="0" aria-valuemax="100" aria-label="Break-even progress"><div class="progress-bar {{ 'good' if rec >= 100 else ('warn' if rec >= 50 else 'bad') }}" style="width: {{ [rec, 100]|min }}%"></div></div></div>
+  <dl class="stat-list mt-2 mb-0" style="grid-template-columns: repeat(2, 1fr)">
+    <div><dt>Leads worked</dt><dd>{{ m.worked_rate|pct(0) }} <span class="small muted">({{ m.unworked }} left)</span></dd></div>
+    <div><dt>Paid policies</dt><dd>{{ m.paid_conversion.k }}</dd></div>
+    <div><dt>Revenue (net cash comm.)</dt><dd>{{ m.net_cash_commission|money }}</dd></div>
+    <div><dt>Earned profit</dt><dd>{{ m.earned_profit|money }}</dd></div>
+    <div><dt>Exposure</dt><dd class="text-bad">{{ m.exposure|money }}</dd></div>
+    <div><dt>Profit / lead</dt><dd>{{ m.profit_per_lead|money2 if m.profit_per_lead is not none else 'N/A' }}</dd></div>
+    <div><dt>Profit / hour</dt><dd>{{ m.profit_per_hour|money2 if m.profit_per_hour is not none else 'N/A' }}</dd></div>
+    <div><dt>Days to recover</dt><dd>{{ m.days_to_recover if m.days_to_recover is not none else 'Not yet' }}</dd></div>
+  </dl>
+</div></div>
+{% endfor %}
+</div>
+<h2 class="section-title">Vendor consistency {{ tip('Profit per lead across each vendor’s batches. Coefficient of variation (CV) = standard deviation ÷ |mean|; under ~35% is reasonably consistent. Needs at least two batches.') }}</h2>
+<div class="card">{% if consistency %}<div class="table-wrap"><table class="table"><thead><tr><th>Vendor</th><th class="num">Batches</th><th class="num">Profitable</th><th class="num">Mean profit/lead</th><th class="num">Range</th><th class="num">CV</th><th>Verdict</th></tr></thead><tbody>
+{% for v in consistency %}<tr><td><strong>{{ v.vendor }}</strong></td><td class="num">{{ v.batches }}</td><td class="num">{{ v.profitable }}/{{ v.batches }}</td><td class="num">{{ v.mean|money2 }}</td><td class="num">{{ v.min|money2 }} to {{ v.max|money2 }}</td>
+<td class="num">{{ v.cv|pct(0) if v.cv is not none else 'N/A' }}</td><td>{{ pill(v.verdict, 'good' if v.verdict == 'Consistent' else ('warn' if v.verdict == 'Varies substantially' else 'neutral')) }}</td></tr>{% endfor %}
+</tbody></table></div><p class="small muted px-4">Batches younger than the chargeback period will move as policies mature — check each batch’s maturity before drawing conclusions.</p>
+{% else %}<p class="small muted p-4 mb-0">Vendor consistency appears once batches have leads assigned.</p>{% endif %}</div>
+{% else %}<div class="card">{{ empty('package', 'No lead batches yet', 'Record each lead purchase as a batch to track it from acquisition through commission receipt, persistency and chargebacks.', url_for('leads.batch_form'), 'Create a batch') }}</div>{% endif %}
+{% endblock %}

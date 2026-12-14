@@ -1,0 +1,13 @@
+{% macro cell(r, key, fmt, best) -%}
+{% set v = r.get(key) %}
+{% set raw = v.rate if (v is mapping and 'rate' in v) else v %}
+<td class="num {% if best.get(key) == r.key %}best{% endif %} {% if raw is none %}na{% endif %}" data-value="{{ raw if raw is not none else '' }}">
+{%- if fmt == 'money' -%}{{ v|money if v is not none else 'N/A' }}
+{%- elif fmt == 'int' -%}{{ v|num }}
+{%- elif fmt == 'ratio' -%}{{ v|pct }}{% if v and v.ci %}<div class="cell-sub">{{ v.k }}/{{ v.n }} · {{ v.ci[0] }}–{{ v.ci[1] }}%</div>{% endif %}
+{%- elif fmt == 'pct' -%}{{ v|pct }}
+{%- elif fmt == 'persist' -%}{{ v.rate|pct if v else 'N/A' }}{% if v and v.n %}<div class="cell-sub">n={{ v.n }}</div>{% elif v %}<div class="cell-sub">too young</div>{% endif %}
+{%- elif fmt == 'days' -%}{{ (v|num(0) ~ ' d') if v is not none else 'N/A' }}
+{%- endif -%}
+</td>
+{%- endmacro %}

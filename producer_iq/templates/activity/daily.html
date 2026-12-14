@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, csrf, tip %}
+{% set title = "Aggregate daily entry" %}
+{% block subnav %}{{ tabs(subtabs, 'daily') }}{% endblock %}
+{% block content %}
+<div class="callout callout-info">{{ icon('layers', 18) }}<div><strong>Use this only for activity you did not log as individual events</strong> (e.g. a day dialed from a separate dialer). These counts are <em>added</em> to event-level records in totals — never instead of them — so the same call is never counted twice. Aggregate entries have no lead attribution, so linked conversion ratios ignore them.</div></div>
+<div class="row g-3">
+<div class="col-lg-7"><form method="post" class="card card-body">{{ csrf() }}
+  <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">Aggregate counts for</h2><input type="date" class="form-control form-control-sm w-auto" name="date" value="{{ day.isoformat() }}" aria-label="Day" data-nav-date></div>
+  <div class="row g-2">
+  {% for k, label in fields %}<div class="col-6 col-md-4"><label class="form-label" for="a_{{ k }}">{{ label }}</label>
+    <div class="input-group input-group-sm stepper"><button class="btn btn-outline-secondary" type="button" data-step="-1" aria-label="Decrease">−</button><input id="a_{{ k }}" name="{{ k }}" class="form-control text-center" inputmode="numeric" value="{{ rec[k] if rec else 0 }}"><button class="btn btn-outline-secondary" type="button" data-step="1" aria-label="Increase">+</button></div></div>{% endfor %}
+  {% for k, label in hours %}<div class="col-6 col-md-4"><label class="form-label" for="h_{{ k }}">{{ label }}</label><input id="h_{{ k }}" name="{{ k }}" class="form-control form-control-sm" inputmode="decimal" value="{{ rec[k]|float if rec else 0 }}"></div>{% endfor %}
+  <div class="col-12"><label class="form-label" for="an">Notes</label><input id="an" name="notes" class="form-control form-control-sm" maxlength="255" value="{{ rec.notes if rec and rec.notes else '' }}"></div></div>
+  <button class="btn btn-primary mt-3">Save aggregate entry</button></form></div>
+<div class="col-lg-5"><div class="card mb-3"><div class="card-head"><h2>Logged as events on {{ day|fdate('%b %d') }}</h2>{{ tip('Already counted — do not repeat these above.') }}</div>
+  <dl class="stat-list" style="grid-template-columns: 1fr 1fr">
+    <div><dt>Dials</dt><dd>{{ ev.event_dials }}</dd></div><div><dt>Pickups</dt><dd>{{ ev.event_pickups }}</dd></div>
+    <div><dt>Appointments</dt><dd>{{ ev.appointments - (rec.appts_booked if rec else 0) }}</dd></div><div><dt>Presentations</dt><dd>{{ ev.presentations - (rec.presentations if rec else 0) }}</dd></div>
+    <div><dt>Dialing hours (timed)</dt><dd>{{ ev.dial_hours|num(2) }}</dd></div><div><dt>Submitted AP</dt><dd>{{ ev.submitted_ap|money }}</dd></div></dl></div>
+  <div class="card"><div class="card-head"><h2>Recent aggregate entries</h2></div>{% if recent %}<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th class="num">Dials</th><th class="num">Pickups</th><th class="num">Hours</th></tr></thead><tbody>
+  {% for r in recent %}<tr><td><a href="{{ url_for('activity.daily', date=r.date.isoformat()) }}">{{ r.date|fdate }}</a></td><td class="num">{{ r.calls }}</td><td class="num">{{ r.contacts }}</td><td class="num">{{ r.hours_worked|num(1) }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="small muted px-4">None.</p>{% endif %}</div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/activity.js') }}"></script>{% endblock %}

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "macros.html" import kpi, period_bar, chart, empty, tip %}
+{% set title = "Overview" %}
+{% block content %}
+{% if not has_data %}
+<div class="card hero-empty">
+  {{ empty('rocket', 'Welcome to ProducerIQ', 'Add your first lead or load the synthetic demo dataset from Settings to explore every dashboard. Demo data can be removed with one click.', url_for('settings.index') ~ '#demo', 'Load demo data') }}
+  <div class="text-center mb-4"><a href="{{ url_for('leads.new') }}" class="btn btn-outline-primary">Add a lead</a> <a href="{{ url_for('leads.import_csv') }}" class="btn btn-outline-secondary">Import CSV</a></div>
+</div>
+{% endif %}
+
+<div class="toolbar">
+  {{ period_bar(presets, preset, start, end, keep) }}
+  <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#dashFilters" aria-expanded="{{ 'true' if active_filters else 'false' }}">
+    {{ icon('sliders-horizontal', 16) }} Filters{% if active_filters %} <span class="badge text-bg-primary">{{ active_filters }}</span>{% endif %}
+  </button>
+</div>
+<div class="collapse {% if active_filters %}show{% endif %}" id="dashFilters">
+  <form class="filter-row card card-body" method="get" data-autosubmit>
+    <input type="hidden" name="period" value="{{ preset }}">
+    {% if preset == 'custom' %}<input type="hidden" name="start" value="{{ start }}"><input type="hidden" name="end" value="{{ end }}">{% endif %}
+    {% for name, opts in filters.items() %}
+    <select name="{{ name }}" class="form-select form-select-sm" aria-label="{{ opts[0][1] }}">
+      {% for v, l in opts %}<option value="{{ v }}" {% if request.args.get(name) == v|string and v != '' %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+    {% endfor %}
+    <a class="btn btn-sm btn-link" href="{{ url_for('overview.index', period=preset) }}">Clear</a>
+  </form>
+</div>
+
+{% set dmap = {} %}{% for d in defs %}{% do dmap.update({d[0]: d}) %}{% endfor %}
+<section class="kpi-hero" aria-label="Headline metrics">
+  {% for key in primary %}{% set d = dmap[key] %}
+    {{ kpi(d[1], k[key], d[2], d[3], deltas.get(key), d[4], big=True) }}
+  {% endfor %}
+</section>
+
+<div class="row g-3 mt-1">
+  <div class="col-xl-8">
+    <div class="card h-100">
+      <div class="card-head"><h2>Production</h2><span class="muted small">Submitted AP per day · cumulative</span></div>
+      {{ chart('cDaily', {'type':'bar','labels':ch.days,'money':true,'datasets':[
+        {'label':'Submitted AP','data':ch.daily,'color':'primary'},
+        {'label':'Cumulative','data':ch.cumulative,'kind':'line','color':'accent','axis':'y2'}]}, 280, 'Daily and cumulative submitted annualized premium') }}
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card h-100">
+      <div class="card-head"><h2>Today’s follow-ups</h2><a href="{{ url_for('calendar.index') }}" class="small">All tasks</a></div>
+      {% if tasks %}
+      <ul class="task-mini">
+        {% for t in tasks %}
+        <li class="{% if t.due_date < today %}overdue{% endif %}">
+          <form method="post" action="{{ url_for('calendar.complete', task_id=t.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+            <button class="check" type="submit" aria-label="Mark done: {{ t.title }}">{{ icon('check', 14) }}</button></form>
+          <div><a href="{{ url_for('leads.detail', lead_id=t.lead_id) if t.lead_id else url_for('calendar.index') }}">{{ t.title }}</a>
+            <div class="small {% if t.due_date < today %}text-danger{% else %}muted{% endif %}">{% if t.due_date < today %}{{ icon('clock-alert', 12) }} Overdue · {% endif %}{{ t.due_date|fdate }}</div></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted p-3 mb-0">{{ icon('party-popper', 16) }} Nothing due. Nice work.</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+<section class="kpi-grid mt-3" aria-label="All metrics">
+  {% for key, label, fmt, tooltip, tone in defs if key not in primary %}
+    {{ kpi(label, k[key], fmt, tooltip, deltas.get(key), tone) }}
+  {% endfor %}
+</section>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Monthly annualized premium</h2></div>
+    {{ chart('cMonthly', {'type':'bar','labels':ch.months,'money':true,'datasets':[
+      {'label':'Submitted','data':ch.submitted,'color':'muted'},{'label':'Issued','data':ch.issued,'color':'primary'},
+      {'label':'Paid','data':ch.paid,'color':'good'}]}, 260, 'Monthly submitted, issued and paid annualized premium') }}</div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Production vs. goal</h2>{{ tip('Issued AP per month against your monthly issued AP goal.') }}</div>
+    {{ chart('cGoal', {'type':'bar','labels':ch.months,'money':true,'datasets':[
+      {'label':'Issued AP','data':ch.issued,'color':'primary'},{'label':'Goal','data':ch.goal,'kind':'line','color':'warn','dash':true}]}, 260, 'Issued AP versus goal') }}</div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Commission cash flow</h2>{{ tip('Commission deposits (net of deductions) minus chargebacks by month.') }}</div>
+    {{ chart('cCash', {'type':'bar','labels':ch.months,'money':true,'stacked':true,'datasets':[
+      {'label':'Commissions','data':ch.gross,'color':'good'},{'label':'Chargebacks','data':ch.chargebacks,'color':'bad'},
+      {'label':'Net','data':ch.net,'kind':'line','color':'primary'}]}, 260, 'Commission cash flow') }}</div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Revenue vs. expenses</h2></div>
+    {{ chart('cRevExp', {'type':'line','labels':ch.months,'money':true,'datasets':[
+      {'label':'Net commission','data':ch.net,'color':'good'},{'label':'Expenses (incl. leads)','data':ch.expenses,'color':'bad'}]}, 260, 'Revenue versus expenses') }}</div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Sales funnel</h2><span class="small muted">Leads received in period</span></div>
+    {{ chart('cFunnel', {'type':'bar','horizontal':true,'labels':ch.funnel_labels,'datasets':[{'label':'Leads','data':ch.funnel,'color':'primary'}]}, 280, 'Sales funnel') }}</div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Chargeback trend</h2></div>
+    {{ chart('cCb', {'type':'bar','labels':ch.months,'money':true,'datasets':[
+      {'label':'Chargeback $','data':ch.chargebacks|map('abs')|list,'color':'bad'},{'label':'Count','data':ch.cb_count,'kind':'line','color':'warn','axis':'y2','plain':true}]}, 280, 'Chargebacks by month') }}</div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>90-day persistency by issue month</h2>{{ tip('Cohort persistency: placed policies issued that month that were in force and paid at day 90. Blank = cohort too young.') }}</div>
+    {{ chart('cPersist', {'type':'line','labels':ch.months,'percent':true,'datasets':[{'label':'90-day persistency','data':ch.persist90,'color':'good'}]}, 240, 'Persistency trend') }}</div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-head"><h2>Lead source profitability</h2><a class="small" href="{{ url_for('analytics.index') }}">Open analytics</a></div>
+    <div class="p-3 pt-0"><p class="muted small mb-2">Which sources produce sustainable, chargeback-adjusted profit? The analytics module compares cohorts with sample-size and maturity checks.</p>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('analytics.index', dimension='channel') }}">Compare lead classifications</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('analytics.batches') }}">Batch performance</a></div></div></div>
+</div>
+<p class="disclaimer">Figures are cash-basis business metrics from your recorded data. Projections are estimates, not guarantees, and nothing here is accounting or tax advice.</p>
+{% endblock %}

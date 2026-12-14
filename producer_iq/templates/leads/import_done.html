@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs %}
+{% set title = "Import complete" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<div class="card card-body" style="max-width: 680px">
+  <div class="d-flex gap-3 flex-wrap mb-3">
+    <div><div class="big-num text-good">{{ result.created }}</div><div class="small muted">imported</div></div>
+    <div><div class="big-num">{{ result.skipped }}</div><div class="small muted">skipped duplicates</div></div>
+    <div><div class="big-num text-warn">{{ result.flagged }}</div><div class="small muted">flagged duplicates</div></div>
+    <div><div class="big-num {% if result.error_count %}text-bad{% endif %}">{{ result.error_count }}</div><div class="small muted">rows with errors</div></div>
+  </div>
+  {% if result.errors %}<h2 class="h6">Rows not imported</h2><ul class="small">{% for n, e in result.errors %}<li>Row {{ n }}: {{ e }}</li>{% endfor %}</ul>{% endif %}
+  <div><a class="btn btn-primary" href="{{ url_for('leads.index', view='unworked') }}">View unworked leads</a></div>
+</div>
+{% endblock %}

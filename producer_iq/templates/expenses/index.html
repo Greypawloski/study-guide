@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "macros.html" import tip, pill, chart, field, period_bar, empty, delete_button %}
+{% set title = "Expenses" %}
+{% block content %}
+<div class="toolbar">{{ period_bar(presets, preset, start, end) }}
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('expenses.export', **request.args) }}">{{ icon('download', 14) }} Export for bookkeeping</a></div>
+<section class="kpi-grid mb-3">
+  <div class="kpi"><div class="kpi-label">Total expenses {{ tip('Lead costs + direct acquisition expenses + operating expenses in the period.') }}</div><div class="kpi-value">{{ summary.total|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Lead spend {{ tip('Acquisition cost on leads received in the period (includes batch and mailer costs spread to leads).') }}</div><div class="kpi-value">{{ summary.lead_spend|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Direct acquisition {{ tip('Expenses tagged to a source, campaign or batch (e.g. ads).') }}</div><div class="kpi-value">{{ summary.direct|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Operating expenses</div><div class="kpi-value">{{ summary.operating|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Cost per acquisition {{ tip('(Lead spend + direct acquisition) ÷ policies whose first premium was collected in the period.') }}</div><div class="kpi-value">{{ summary.cpa|money2 if summary.cpa is not none else 'N/A' }}</div><div class="kpi-foot"><span class="kpi-sub">{{ summary.paid }} paid policies</span></div></div>
+  <div class="kpi"><div class="kpi-label">Cash-basis profit {{ tip('Net commission received (after chargebacks and deductions) − total expenses.') }}</div><div class="kpi-value {{ 'text-good' if summary.cash_profit >= 0 else 'text-bad' }}">{{ summary.cash_profit|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Earned-commission profit {{ tip('Commission earned in the period (vested by paid premiums) − total expenses. Ignores advance timing.') }}</div><div class="kpi-value {{ 'text-good' if summary.earned_profit >= 0 else 'text-bad' }}">{{ summary.earned_profit|money }}</div></div>
+</section>
+{% if summary.mirror %}<div class="callout callout-info">{{ icon('info', 18) }}<div>{{ summary.mirror|money }} recorded under <em>Lead purchases</em> / <em>Direct-mail campaigns</em> is kept in the register for bookkeeping but excluded from totals, because those dollars are already counted on leads via batches, mailing rounds or per-lead cost. This prevents double counting.</div></div>{% endif %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="card h-100"><div class="card-head"><h2>Cash flow (12 months)</h2></div>{{ chart('cFlow', flow, 260, 'Monthly cash flow') }}</div></div>
+  <div class="col-lg-5"><div class="card h-100"><div class="card-head"><h2>Breakdown</h2></div>{{ chart('cCat', cat_chart, 260, 'Expense breakdown') }}</div></div>
+</div>
+<div class="row g-3">
+<div class="col-xl-8"><div class="card">
+  <form class="table-tools" method="get" data-autosubmit><input type="hidden" name="period" value="{{ preset }}">
+    <select name="category" class="form-select form-select-sm w-auto" aria-label="Category">{% for v, l in categories %}<option value="{{ v }}" {% if request.args.get('category') == v|string and v != '' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <select name="kind" class="form-select form-select-sm w-auto" aria-label="Type"><option value="">Direct & operating</option><option value="direct" {% if request.args.get('kind') == 'direct' %}selected{% endif %}>Direct only</option><option value="operating" {% if request.args.get('kind') == 'operating' %}selected{% endif %}>Operating only</option></select></form>
+  {% if rows %}<div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Date</th><th data-sort="text">Category</th><th data-sort="text">Payee / description</th><th>Type</th><th data-sort="num" class="num">Amount</th><th></th></tr></thead><tbody>
+  {% for e in rows %}<tr class="{% if e.category and e.category.meta == 'acq_mirror' %}muted{% endif %}"><td data-value="{{ e.date }}">{{ e.date|fdate }}</td><td>{{ e.category.name if e.category }}</td>
+    <td class="small">{{ e.payee or '' }}<div class="cell-sub">{{ e.description or '' }}{% if e.lead_source %} · {{ e.lead_source.name }}{% endif %}{% if e.campaign %} · {{ e.campaign.name }}{% endif %}{% if e.batch_id %} · batch{% endif %}</div></td>
+    <td>{% if e.category and e.category.meta == 'acq_mirror' %}{{ pill('Mirror', 'neutral') }}{% elif e.is_direct %}{{ pill('Direct', 'info') }}{% else %}{{ pill('Operating' ~ (' · ' ~ e.allocation if e.allocation != 'none' else ''), 'neutral') }}{% endif %}</td>
+    <td class="num" data-value="{{ e.amount }}">{{ e.amount|money2 }}</td>
+    <td class="text-end text-nowrap"><a class="btn btn-sm btn-link" href="{{ url_for('expenses.edit', eid=e.id) }}">Edit</a>{{ delete_button(url_for('expenses.delete', eid=e.id), 'this expense', '', 'btn btn-sm btn-link text-danger') }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}{{ empty('receipt', 'No expenses in this period', 'Record business expenses to see true cash-basis profit and cost per acquisition.') }}{% endif %}
+</div></div>
+<div class="col-xl-4"><form method="post" class="card card-body" novalidate>{{ form.hidden_tag() }}<h2 class="h6">Add expense</h2>
+  <div class="row g-2"><div class="col-6">{{ field(form.date) }}</div><div class="col-6">{{ field(form.amount) }}</div></div>
+  {{ field(form.category_id) }}{{ field(form.payee) }}{{ field(form.description) }}{{ field(form.is_direct) }}
+  <details class="mb-3"><summary class="small fw-semibold">Attribution (optional)</summary><div class="mt-2">
+    {{ field(form.lead_source_id) }}{{ field(form.campaign_id) }}{{ field(form.batch_id) }}{{ field(form.carrier_id) }}{{ field(form.policy_id) }}{{ field(form.territory_id) }}
+    {{ field(form.allocation, help='How a shared (non-direct) expense is spread across cohorts in profitability analysis. Each dollar is allocated once.') }}</div></details>
+  <button class="btn btn-primary">Save expense</button>
+  <p class="small muted mt-2 mb-0">Figures are for business tracking only — not accounting or tax advice.</p></form></div>
+</div>
+{% endblock %}

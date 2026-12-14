@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill %}
+{% from "activity/_filters.html" import filterbar %}
+{% set title = "Sales funnel" %}
+{% block subnav %}{{ tabs(subtabs, 'funnel') }}{% endblock %}
+{% macro fun(stages, link=True) -%}
+{% set top = stages[0].n or 1 %}
+<div class="funnel">{% for s in stages %}
+  <a class="funnel-row" {% if link %}href="{{ url_for('activity.records', stage=s.key, **request.args) }}"{% endif %}>
+    <span class="funnel-label">{{ s.label }}</span>
+    <span class="funnel-bar-wrap"><span class="funnel-bar" style="width: {{ [100, (s.n / top * 100)]|min|round(1) if top else 0 }}%"></span></span>
+    <span class="funnel-n">{{ s.n|num }}</span>
+    <span class="funnel-conv">{{ s.conv|pct if s.conv is not none else '' }}</span>
+  </a>
+  {% if s.split %}<div class="funnel-split small muted">↳ {{ s.split.appointments }} via booked appointments · {{ s.split.immediate }} via immediate presentations (each pickup counted once)</div>{% endif %}
+{% endfor %}</div>
+{%- endmacro %}
+{% block content %}
+{{ filterbar(opts, presets, preset, ['segment'] ) }}
+<div class="row g-3">
+<div class="col-xl-7"><div class="card"><div class="card-head"><h2>Dials → paid policies</h2>{{ tip('Percent column = conversion from the previous stage. Pickup → opportunity and presentation → close use linked records; other steps compare activity-period counts. Click a stage to see its records.') }}</div>
+  <div class="px-4 pb-3">{{ fun(stages) }}</div></div></div>
+<div class="col-xl-5"><div class="card h-100"><div class="card-head"><h2>Key ratios</h2></div><dl class="stat-list">
+  <div><dt>Pickup ratio</dt><dd>{{ k.pickup_ratio|pct }}</dd></div><div><dt>Unique contact rate</dt><dd>{{ k.unique_contact_rate|pct }}</dd></div>
+  <div><dt>Pickup → appt/presentation</dt><dd>{{ k.pickup_conversion|pct }}</dd></div><div><dt>Show rate</dt><dd>{{ k.show_rate|pct }}</dd></div>
+  <div><dt>Closing ratio</dt><dd>{{ k.closing_ratio|pct }}</dd></div><div><dt>One-call closing</dt><dd>{{ k.one_call_closing|pct }}</dd></div>
+  <div><dt>Close → application</dt><dd>{{ k.close_to_app|pct }}</dd></div><div><dt>Placement</dt><dd>{{ k.placement_rate|pct }}</dd></div>
+  <div><dt>Appointments rescheduled</dt><dd>{{ k.rescheduled }}</dd></div><div><dt>No-shows / cancelled</dt><dd>{{ k.no_shows }} / {{ k.cancelled_appts }}</dd></div>
+  <div><dt>Expected AP (closes)</dt><dd>{{ k.expected_ap|money }}</dd></div><div><dt>Written AP</dt><dd>{{ k.written_ap|money }}</dd></div>
+  <div><dt>Submitted AP</dt><dd>{{ k.submitted_ap|money }}</dd></div><div><dt>Approved AP</dt><dd>{{ k.approved_ap|money }}</dd></div>
+  <div><dt>Issued AP</dt><dd>{{ k.issued_ap|money }}</dd></div><div><dt>Issued & paid AP</dt><dd>{{ k.paid_ap|money }}</dd></div>
+  <div><dt>Active AP</dt><dd>{{ k.active_ap|money }}</dd></div><div><dt>Lapsed / cancelled AP</dt><dd>{{ k.lapsed_ap|money }} / {{ k.cancelled_ap|money }}</dd></div>
+</dl></div></div></div>
+<h2 class="section-title">Side-by-side funnels</h2>
+<form method="get" class="d-flex gap-2 flex-wrap mb-3">{% for k_, v in request.args.items() if k_ not in ('segment', 'values') %}<input type="hidden" name="{{ k_ }}" value="{{ v }}">{% endfor %}
+  <select name="segment" class="form-select form-select-sm w-auto" aria-label="Compare by"><option value="">Compare by…</option>{% for k_, l in segments.items() %}<option value="{{ k_ }}" {% if seg == k_ %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  {% if seg %}<select name="values" multiple size="4" class="form-select form-select-sm w-auto" aria-label="Values">{% for v, l in opts[seg][1:] %}<option value="{{ v }}" {% if v|string in request.args.getlist('values') %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endif %}
+  <button class="btn btn-sm btn-primary">Compare</button></form>
+{% if comps %}<div class="row g-3">{% for label, st in comps %}<div class="col-lg-6 col-xxl-4"><div class="card h-100"><div class="card-head"><h2>{{ label }}</h2></div><div class="px-3 pb-3">{{ fun(st, False) }}</div></div></div>{% endfor %}</div>{% endif %}
+{% endblock %}

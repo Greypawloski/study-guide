@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge, empty, pill %}
+{% set title = "Policies" %}
+{% block subnav %}<nav class="subnav">{% for k, l in views %}<a href="{{ url_for('policies.index', view=k) }}" class="{% if view == k %}active{% endif %}">{{ l }}</a>{% endfor %}</nav>{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <form method="get" data-autosubmit class="d-flex gap-2"><input type="hidden" name="view" value="{{ view }}">
+    <select name="carrier" class="form-select form-select-sm w-auto" aria-label="Carrier">{% for v, l in carriers %}<option value="{{ v }}" {% if request.args.get('carrier') == v|string and v != '' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
+  <div class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('policies.export') }}">{{ icon('download', 15) }} Export CSV</a></div>
+</div>
+<section class="kpi-grid mb-3">
+  <div class="kpi"><div class="kpi-label">Policies</div><div class="kpi-value">{{ rows|length }}</div></div>
+  <div class="kpi"><div class="kpi-label">Annualized premium</div><div class="kpi-value">{{ totals.ap|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Unearned advances</div><div class="kpi-value text-warn">{{ totals.unearned|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Chargeback exposure</div><div class="kpi-value text-bad">{{ totals.exposure|money }}</div></div>
+  <div class="kpi"><div class="kpi-label">Net cash commission</div><div class="kpi-value">{{ totals.net|money }}</div></div>
+</section>
+<div class="card">
+{% if rows %}
+  <div class="table-tools"><div class="search">{{ icon('search', 15) }}<input id="polSearch" class="form-control form-control-sm" type="search" placeholder="Filter this list" aria-label="Filter policies"></div></div>
+  <div class="table-wrap"><table class="table" data-table data-search="polSearch"><thead><tr>
+    <th data-sort="text">Client</th><th data-sort="text">Carrier / product</th><th data-sort="text">Status</th><th data-sort="num" class="num">AP</th>
+    <th data-sort="text" class="hide-sm">Applied</th><th data-sort="text" class="hide-sm">Issued</th><th data-sort="text" class="hide-sm">First paid</th>
+    <th data-sort="num" class="num hide-sm">Unearned</th><th data-sort="num" class="num">Exposure</th><th data-sort="text" class="hide-sm">Ledger</th></tr></thead><tbody>
+  {% for p, m in rows %}<tr>
+    <td><a href="{{ url_for('policies.detail', policy_id=p.id) }}"><strong>{{ p.lead.name if p.lead else 'Policy #' ~ p.id }}</strong></a><div class="cell-sub">#{{ p.id }}{% if p.policy_number_last4 %} · ···{{ p.policy_number_last4 }}{% endif %}</div></td>
+    <td class="small">{{ p.carrier.name if p.carrier }}<div class="cell-sub">{{ p.product.name if p.product }}</div></td>
+    <td data-value="{{ p.status }}">{{ status_badge(p.status, labels) }}</td>
+    <td class="num" data-value="{{ m.ap }}">{{ m.ap|money }}</td>
+    <td class="hide-sm" data-value="{{ p.app_date }}">{{ p.app_date|fdate('%m/%d/%y') }}</td><td class="hide-sm" data-value="{{ p.issue_date or '' }}">{{ p.issue_date|fdate('%m/%d/%y') or '—' }}</td>
+    <td class="hide-sm" data-value="{{ p.first_payment_date or '' }}">{{ p.first_payment_date|fdate('%m/%d/%y') or '—' }}</td>
+    <td class="num hide-sm" data-value="{{ m.unearned }}">{{ m.unearned|money }}</td><td class="num" data-value="{{ m.exposure }}">{% if m.exposure > 0 %}<span class="text-bad">{{ m.exposure|money }}</span>{% else %}—{% endif %}</td>
+    <td class="hide-sm">{% if m.recon_status == 'matched' %}{{ pill('Matched', 'good', 'check') }}{% elif m.recon_status == 'underpaid' %}{{ pill('Underpaid', 'warn') }}{% elif m.recon_status == 'missing' %}{{ pill('Missing', 'bad') }}{% elif m.recon_status == 'overpaid' %}{{ pill('Overpaid', 'info') }}{% else %}<span class="na">—</span>{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+{% else %}{{ empty('shield-check', 'No policies here', 'Record an application from a lead’s page. It appears here and moves through pending → issued → paid automatically as you update it.', url_for('leads.index'), 'Go to leads') }}{% endif %}
+</div>
+{% endblock %}

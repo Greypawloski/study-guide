@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "macros.html" import field, status_badge, pill, tip, delete_button, csrf %}
+{% set title = (p.lead.name if p.lead else 'Policy') ~ ' — ' ~ (p.product.name if p.product else '') %}
+{% block crumbs %}<div class="crumbs"><a href="{{ url_for('policies.index') }}">Policies</a> / #{{ p.id }}{% if p.lead %} · <a href="{{ url_for('leads.detail', lead_id=p.lead_id) }}">{{ p.lead.code }}</a>{% endif %}</div>{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div class="d-flex gap-2 align-items-center flex-wrap">{{ status_badge(p.status, labels) }}
+    <span class="small muted">{{ p.carrier.name if p.carrier }} · {{ p.frequency|capitalize }} {{ p.modal_premium|money2 }} · AP {{ p.annual_premium|money2 }}{% if p.face_amount %} · Face {{ p.face_amount|money }}{% endif %}</span></div>
+  <div class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('policies.edit', policy_id=p.id) }}">{{ icon('pencil', 15) }} Edit / override terms</a>{{ delete_button(url_for('policies.delete', policy_id=p.id), 'this policy and its application') }}</div>
+</div>
+{% if flags %}<div class="callout callout-warn">{{ icon('shield-alert', 18) }}<div><strong>Chargeback risk flags</strong> (objective policy facts only)
+  <ul class="flag-list mt-1">{% for f, why in flags %}<li>{{ pill(flag_info[f][0], {'high':'bad','medium':'warn','low':'neutral'}[flag_info[f][1]]) }} <span>{{ why }}</span></li>{% endfor %}</ul></div></div>{% endif %}
+
+<section class="kpi-grid mb-3">
+  <div class="kpi"><div class="kpi-label">First-year commission {{ tip('Commissionable premium × first-year rate. Potential, not income.') }}</div><div class="kpi-value">{{ m.fyc|money2 if m.issued else schedule.fyc|money2 }}</div><div class="kpi-foot"><span class="kpi-sub">{{ p.commissionable_premium|money2 }} × {{ t.fy_rate|num(1) }}%</span></div></div>
+  <div class="kpi"><div class="kpi-label">Contract advance {{ tip('First-year commission × advance %. Covers policy months 1–' ~ t.advance_months ~ '.') }}</div><div class="kpi-value">{{ schedule.advance|money2 }}</div><div class="kpi-foot"><span class="kpi-sub">{{ t.advance_pct|num(0) }}% · {{ t.advance_months }} months</span></div></div>
+  <div class="kpi"><div class="kpi-label">Deferred {{ tip('Paid as earned in months ' ~ (t.advance_months + 1) ~ '–' ~ t.earning_months ~ ' when those premiums are paid.') }}</div><div class="kpi-value">{{ schedule.deferred|money2 }}</div></div>
+  <div class="kpi"><div class="kpi-label">Premium months paid</div><div class="kpi-value">{{ m.months_paid|num(1) }}</div><div class="kpi-foot"><span class="kpi-sub">of {{ t.earning_months }} earning months</span></div></div>
+  <div class="kpi"><div class="kpi-label">Earned {{ tip('First-year commission vested by paid premium months (+ earned renewals).') }}</div><div class="kpi-value text-good">{{ m.earned|money2 }}</div></div>
+  <div class="kpi"><div class="kpi-label">Unearned advance {{ tip('Advance not yet covered by paid premium months. Would be charged back if the policy lapses within the chargeback period.') }}</div><div class="kpi-value text-warn">{{ m.unearned|money2 }}</div></div>
+  <div class="kpi"><div class="kpi-label">Received (gross)</div><div class="kpi-value">{{ m.gross_paid|money2 }}</div><div class="kpi-foot"><span class="kpi-sub">advance {{ m.advance_received|money2 }}</span></div></div>
+  <div class="kpi"><div class="kpi-label">Chargebacks</div><div class="kpi-value {% if m.chargebacks > 0 %}text-bad{% endif %}">{{ m.chargebacks|money2 }}</div>{% if m.pending_chargeback > 0 %}<div class="kpi-foot"><span class="pill pill-bad">Expected {{ m.pending_chargeback|money2 }} more</span></div>{% endif %}</div>
+  <div class="kpi"><div class="kpi-label">Net cash</div><div class="kpi-value">{{ m.net_cash|money2 }}</div><div class="kpi-foot"><span class="kpi-sub">after {{ m.deductions|money2 }} deductions</span></div></div>
+  <div class="kpi"><div class="kpi-label">Reconciliation {{ tip('Actual commission (net of chargebacks) vs. what the policy terms imply should have been paid by today, honoring the payment delay.') }}</div>
+    <div class="kpi-value">{{ m.variance|money2 }}</div><div class="kpi-foot">{{ pill(m.recon_status|capitalize, {'matched':'good','underpaid':'warn','missing':'bad','overpaid':'info'}.get(m.recon_status,'neutral')) }}<span class="kpi-sub">expected {{ m.expected_to_date|money2 }}</span></div></div>
+</section>
+
+<div class="row g-3">
+<div class="col-lg-7">
+  <div class="card mb-3"><div class="card-head"><h2>Premium payments</h2></div>
+    {% if p.payments %}<div class="table-wrap"><table class="table"><thead><tr><th>Due</th><th>Paid</th><th class="num">Amount</th><th class="num">Months</th><th>Result</th><th></th></tr></thead><tbody>
+    {% for x in p.payments|reverse %}<tr><td>{{ x.due_date|fdate }}</td><td>{{ x.paid_date|fdate or '—' }}</td><td class="num">{{ x.amount|money2 }}</td><td class="num">{{ x.months_covered|num(1) }}</td>
+      <td>{{ pill(x.status|capitalize, {'paid':'good','failed':'bad','reversed':'warn'}[x.status]) }}{% if x.note %} <span class="small muted">{{ x.note }}</span>{% endif %}</td>
+      <td class="text-end">{{ delete_button(url_for('policies.payment_delete', pay_id=x.id), 'this payment record', '', 'btn btn-sm btn-link text-danger') }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="small muted px-4">No payments recorded.</p>{% endif %}
+    <details class="px-4 pb-3"><summary class="btn btn-sm btn-outline-primary">{{ icon('plus', 14) }} Record payment</summary>
+      <form method="post" action="{{ url_for('policies.payment', policy_id=p.id) }}" class="row g-2 mt-2" novalidate>{{ pf.hidden_tag() }}
+        <div class="col-sm-4">{{ field(pf.status) }}</div><div class="col-sm-4">{{ field(pf.paid_date) }}</div><div class="col-sm-4">{{ field(pf.due_date) }}</div>
+        <div class="col-sm-4">{{ field(pf.amount) }}</div><div class="col-sm-4">{{ field(pf.months, help='Defaults to one payment period.') }}</div><div class="col-sm-4">{{ field(pf.note) }}</div>
+        <div><button class="btn btn-primary btn-sm">Save payment</button></div></form></details>
+  </div>
+
+  <div class="card mb-3"><div class="card-head"><h2>Commission ledger</h2><a class="small" href="{{ url_for('commissions.index') }}">All commissions</a></div>
+    {% if p.commissions or p.chargebacks %}<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Reference</th></tr></thead><tbody>
+    {% for c in p.commissions %}<tr><td>{{ c.txn_date|fdate }}</td><td>{{ c.kind|replace('_',' ')|capitalize }}</td><td class="num {% if c.amount < 0 %}text-bad{% endif %}">{{ c.amount|money2 }}</td><td class="small muted">{{ c.reference or '' }} {{ c.note or '' }}</td></tr>{% endfor %}
+    {% for c in p.chargebacks %}<tr><td>{{ c.txn_date|fdate }}</td><td>{{ pill('Chargeback' if c.kind == 'chargeback' else 'Reversal', 'bad' if c.kind == 'chargeback' else 'good') }}</td><td class="num text-bad">{{ (-c.signed)|money2 }}</td><td class="small muted">{{ c.reason.name if c.reason }} {{ c.note or '' }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="small muted px-4">No commission activity yet.</p>{% endif %}
+    <div class="px-4 pb-3 d-flex gap-2 flex-wrap">
+      <details><summary class="btn btn-sm btn-outline-primary">{{ icon('plus', 14) }} Commission deposit</summary>
+        <form method="post" action="{{ url_for('commissions.new') }}" class="row g-2 mt-2" novalidate>{{ cf.hidden_tag() }}<input type="hidden" name="policy_id" value="{{ p.id }}"><input type="hidden" name="next" value="{{ request.path }}">
+          <div class="col-sm-6">{{ field(cf.txn_date) }}</div><div class="col-sm-6">{{ field(cf.kind) }}</div><div class="col-sm-6">{{ field(cf.amount, help='Negative for corrections/deductions.') }}</div><div class="col-sm-6">{{ field(cf.reference) }}</div>
+          <div><button class="btn btn-primary btn-sm">Save</button></div></form></details>
+      <details><summary class="btn btn-sm btn-outline-danger">{{ icon('minus', 14) }} Chargeback</summary>
+        <form method="post" action="{{ url_for('chargebacks.new') }}" class="row g-2 mt-2" novalidate>{{ cbf.hidden_tag() }}<input type="hidden" name="policy_id" value="{{ p.id }}"><input type="hidden" name="next" value="{{ request.path }}">
+          <div class="col-sm-6">{{ field(cbf.txn_date) }}</div><div class="col-sm-6">{{ field(cbf.kind) }}</div><div class="col-sm-6">{{ field(cbf.amount) }}</div><div class="col-sm-6">{{ field(cbf.reason_id) }}</div>
+          <div><button class="btn btn-danger btn-sm">Save</button></div></form></details>
+    </div>
+  </div>
+</div>
+<div class="col-lg-5">
+  <div class="card mb-3"><div class="card-head"><h2>Update status</h2></div>
+    <form method="post" action="{{ url_for('policies.status', policy_id=p.id) }}" class="card-body pt-1" novalidate>{{ sf.hidden_tag() }}
+      <div class="row g-2"><div class="col-7">{{ field(sf.status) }}</div><div class="col-5">{{ field(sf.effective_date) }}</div></div>
+      {{ field(sf.reason_id) }}{{ field(sf.note) }}<button class="btn btn-primary btn-sm">Save status</button>
+      <p class="small muted mt-2 mb-0">Every change is recorded with its effective date so historical persistency stays accurate.</p></form></div>
+  <div class="card mb-3"><div class="card-head"><h2>Key dates</h2></div>
+    <dl class="detail-grid">
+      <div><dt>Applied</dt><dd>{{ p.app_date|fdate or '—' }}</dd></div><div><dt>Approved</dt><dd>{{ p.approval_date|fdate or '—' }}</dd></div>
+      <div><dt>Issued</dt><dd>{{ p.issue_date|fdate or '—' }}</dd></div><div><dt>Effective</dt><dd>{{ p.effective_date|fdate or '—' }}</dd></div>
+      <div><dt>First premium</dt><dd>{{ p.first_payment_date|fdate or '—' }}</dd></div><div><dt>Last paid</dt><dd>{{ p.last_paid_date|fdate or '—' }}</dd></div>
+      <div><dt>Next premium</dt><dd>{{ p.next_premium_date|fdate or '—' }}</dd></div><div><dt>Chargeback period</dt><dd>{{ t.chargeback_months }} months{% if m.in_chargeback_period %} {{ pill('inside', 'warn') }}{% endif %}</dd></div>
+      {% if p.lapse_date %}<div><dt>Lapsed</dt><dd>{{ p.lapse_date|fdate }}</dd></div>{% endif %}{% if p.cancel_date %}<div><dt>Cancelled</dt><dd>{{ p.cancel_date|fdate }}</dd></div>{% endif %}
+      {% if p.reinstate_date %}<div><dt>Reinstated</dt><dd>{{ p.reinstate_date|fdate }}</dd></div>{% endif %}{% if p.cancel_reason %}<div><dt>Reason</dt><dd>{{ p.cancel_reason.name }}</dd></div>{% endif %}
+    </dl></div>
+  <div class="card mb-3"><div class="card-head"><h2>Commission terms (snapshot)</h2>{{ tip('Copied from the commission schedule when the policy was created. Editing the carrier schedule later does not change this policy.') }}</div>
+    <dl class="detail-grid">
+      <div><dt>Schedule</dt><dd>{{ p.schedule.name if p.schedule else 'Defaults / override' }}</dd></div>
+      <div><dt>First-year rate</dt><dd>{{ t.fy_rate|num(1) }}%</dd></div><div><dt>Advance</dt><dd>{{ t.advance_pct|num(1) }}% / {{ t.advance_months }} mo</dd></div>
+      <div><dt>Earning months</dt><dd>{{ t.earning_months }}</dd></div><div><dt>Renewal</dt><dd>{{ t.renewal_rate|num(1) }}% × {{ t.renewal_years }} yrs</dd></div>
+      <div><dt>Chargebacks</dt><dd>{{ 'Pro-rata' if t.chargeback_method == 'prorata' else 'Table: ' ~ (cb_table|map('join', ':')|join(', ')) }}</dd></div>
+      <div><dt>Agency deduction</dt><dd>{{ t.deduction_pct|num(1) }}%</dd></div><div><dt>Payment delay</dt><dd>{{ t.payment_delay_days }} days</dd></div>
+    </dl></div>
+  <div class="card"><div class="card-head"><h2>Status history</h2></div>
+    <ul class="timeline">{% for h in p.history|reverse %}<li><span class="tl-dot">{{ icon('history', 10) }}</span><div class="small">{{ labels.get(h.status, h.status) }}</div>{% if h.note %}<div class="small muted">{{ h.note }}</div>{% endif %}<div class="tl-time">effective {{ h.effective_date|fdate }}</div></li>{% endfor %}</ul></div>
+  {% if p.notes %}<div class="card card-body mt-3 small" style="white-space: pre-wrap">{{ p.notes }}</div>{% endif %}
+</div></div>
+{% endblock %}

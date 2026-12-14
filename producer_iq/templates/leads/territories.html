@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, field, empty, delete_button, csrf %}
+{% set title = "Sales territories" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<div class="row g-3">
+<div class="col-lg-8"><div class="card"><div class="card-head"><h2>Territories</h2>
+  <form method="post" action="{{ url_for('leads.territory_assign') }}">{{ csrf() }}<button class="btn btn-sm btn-outline-primary">{{ icon('map-pin', 14) }} Assign unassigned leads by ZIP</button></form></div>
+{% if rows %}<div class="table-wrap"><table class="table"><thead><tr><th>Territory</th><th>ZIPs / prefixes</th><th class="num">Leads</th><th></th></tr></thead><tbody>
+{% for t in rows %}<tr><td><strong>{{ t.name }}</strong><div class="cell-sub">{{ t.notes or '' }}</div></td><td class="small">{{ t.zip_list()|join(', ')|truncate(80) }}</td><td class="num">{{ counts.get(t.id, 0) }}</td>
+<td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.territory_edit', tid=t.id) }}">Edit</a> {{ delete_button(url_for('leads.territory_delete', tid=t.id), 'this territory', '') }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('map', 'No territories yet', 'Define territories as lists of ZIP codes or 3-digit ZIP prefixes to compare geographic performance and plan in-person routes.') }}{% endif %}
+</div></div>
+<div class="col-lg-4"><form method="post" class="card card-body" novalidate>{{ form.hidden_tag() }}<h2 class="h6">New territory</h2>
+  {{ field(form.name) }}{{ field(form.zips, attrs={'rows':3, 'placeholder':'85201, 85202, 852'}) }}{{ field(form.notes) }}
+  <button class="btn btn-primary" type="submit">Add territory</button>
+  <p class="small muted mt-3 mb-0">No paid mapping service is used. Geographic analytics group by ZIP, ZIP area, city, county, state and these territories.</p></form></div>
+</div>
+{% endblock %}

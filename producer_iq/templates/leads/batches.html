@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, empty, delete_button %}
+{% set title = "Lead batches" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<div class="toolbar"><p class="muted small mb-0">Each purchase of leads is a batch with its own performance record. <a href="{{ url_for('analytics.batches') }}">See batch performance →</a></p>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('leads.batch_form') }}">{{ icon('plus', 15) }} New batch</a></div>
+<div class="card">
+{% if batches %}
+<div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Batch</th><th data-sort="text">Vendor</th><th data-sort="text" class="hide-sm">Classification</th><th data-sort="text">Purchased</th>
+  <th data-sort="num" class="num">Qty</th><th data-sort="num" class="num">Leads in app</th><th data-sort="num" class="num">Net cost</th><th></th></tr></thead><tbody>
+{% for b in batches %}<tr>
+  <td><a href="{{ url_for('analytics.batch_detail', batch_id=b.id) }}"><strong>{{ b.name }}</strong></a></td>
+  <td>{{ b.vendor.name if b.vendor else '—' }}</td><td class="hide-sm small">{{ b.channel.name if b.channel else '—' }}</td>
+  <td data-value="{{ b.purchase_date }}">{{ b.purchase_date|fdate }}</td><td class="num">{{ b.quantity }}</td>
+  <td class="num">{{ counts.get(b.id, 0) }}{% if counts.get(b.id, 0) != b.quantity %} <span class="pill pill-warn" title="Leads entered differ from quantity purchased">≠</span>{% endif %}</td>
+  <td class="num">{{ b.net_cost|money2 }}</td>
+  <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.new', batch_id=b.id) }}">+ Lead</a> <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.batch_form', batch_id=b.id) }}">Edit</a>
+    {{ delete_button(url_for('leads.batch_delete', batch_id=b.id), 'this batch (leads are kept)', '') }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}{{ empty('package', 'No batches yet', 'Record each lead purchase as a batch (vendor, quantity, cost, credits) to track it from purchase to profit.', url_for('leads.batch_form'), 'Create a batch') }}{% endif %}
+</div>
+{% endblock %}

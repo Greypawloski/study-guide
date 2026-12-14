@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, empty %}
+{% set title = "Records: " ~ stage|replace('_', ' ') %}
+{% block subnav %}{{ tabs(subtabs, 'funnel') }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('activity.funnel', **request.args) }}">← Back to funnel</a> · {{ total }} records{% if total > 500 %} (showing 500){% endif %}</p>
+<div class="card">{% if rows %}<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Lead</th><th>Event</th><th>Detail</th></tr></thead><tbody>
+{% for when, lead, ev, det in rows %}<tr><td class="small">{{ when }}</td><td>{% if lead %}<a href="{{ url_for('leads.detail', lead_id=lead.id) }}">{{ lead.name }}</a>{% else %}—{% endif %}</td><td>{{ ev }}</td><td class="small muted">{{ det }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('list', 'No records', 'Nothing in this stage for the selected filters.') }}{% endif %}</div>
+{% endblock %}

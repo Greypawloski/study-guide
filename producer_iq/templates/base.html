@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en" data-bs-theme="{{ user_settings.theme if user_settings else 'light' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>{% block title %}{{ title or 'ProducerIQ' }}{% endblock %} · ProducerIQ</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=1">
+  <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+</head>
+<body class="{% if user_settings and user_settings.sidebar_collapsed %}sidebar-collapsed{% endif %}">
+<a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
+{% set nav = [
+  ('overview.index', 'Overview', 'layout-dashboard', 'overview', None),
+  ('_h', 'Sales', None, None, None),
+  ('leads.index', 'Leads', 'users', 'leads', None),
+  ('pipeline.index', 'Sales Pipeline', 'columns-3', 'pipeline', None),
+  ('calendar.index', 'Calendar & Follow-Ups', 'calendar-check', 'calendar', 'tasks'),
+  ('activity.index', 'Activity Tracker', 'activity', 'activity', None),
+  ('_h', 'Money', None, None, None),
+  ('policies.index', 'Policies', 'shield-check', 'policies', None),
+  ('commissions.index', 'Commissions', 'wallet', 'commissions', None),
+  ('chargebacks.index', 'Chargebacks', 'shield-alert', 'chargebacks', None),
+  ('expenses.index', 'Expenses', 'receipt', 'expenses', None),
+  ('_h', 'Intelligence', None, None, None),
+  ('analytics.index', 'Lead Source Analytics', 'chart-column', 'analytics', None),
+  ('persistency.index', 'Persistency', 'repeat', 'persistency', None),
+  ('goals.index', 'Goals & Forecasting', 'target', 'goals', None),
+  ('reports.index', 'Reports', 'file-chart-column', 'reports', None),
+] %}
+{% set section = request.blueprint %}
+<aside class="sidebar" id="sidebar" aria-label="Main navigation">
+  <div class="sidebar-brand">
+    <a href="{{ url_for('overview.index') }}" class="brand">
+      <span class="brand-mark" aria-hidden="true">{{ icon('chart-no-axes-combined', 18) }}</span>
+      <span class="brand-text">Producer<b>IQ</b></span>
+    </a>
+    <button class="btn-icon d-none d-lg-inline-flex" id="sidebarToggle" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">{{ icon('panel-left', 18) }}</button>
+    <button class="btn-icon d-lg-none" type="button" data-close-drawer aria-label="Close menu">{{ icon('x', 20) }}</button>
+  </div>
+  <nav class="sidebar-nav">
+    {% for ep, label, ic, bpname, badge in nav %}
+      {% if ep == '_h' %}<div class="nav-heading">{{ label }}</div>
+      {% else %}
+      <a class="nav-item {% if section == bpname %}active{% endif %}" href="{{ url_for(ep) }}" {% if section == bpname %}aria-current="page"{% endif %} title="{{ label }}">
+        {{ icon(ic, 18) }}<span class="nav-label">{{ label }}</span>
+        {% if badge == 'tasks' and (nav_overdue or nav_today) %}
+          <span class="nav-badge {% if nav_overdue %}danger{% endif %}" title="{{ nav_overdue }} overdue, {{ nav_today }} due today">{{ nav_overdue + nav_today }}</span>
+        {% endif %}
+      </a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  <div class="sidebar-foot">
+    <a class="nav-item {% if section == 'settings' %}active{% endif %}" href="{{ url_for('settings.index') }}" title="Settings">{{ icon('settings', 18) }}<span class="nav-label">Settings</span></a>
+  </div>
+</aside>
+<div class="drawer-backdrop" data-close-drawer></div>
+
+<div class="shell">
+  <header class="topbar">
+    <button class="btn-icon d-lg-none" type="button" id="drawerOpen" aria-label="Open menu">{{ icon('menu', 22) }}</button>
+    <div class="topbar-title">
+      {% block crumbs %}{% endblock %}
+      <h1 class="page-title">{% block page_title %}{{ title }}{% endblock %}</h1>
+    </div>
+    <form class="topbar-search d-none d-md-flex" action="{{ url_for('leads.index') }}" role="search">
+      {{ icon('search', 16) }}
+      <input type="search" name="q" placeholder="Search leads…" aria-label="Search leads" value="{{ request.args.get('q', '') if section == 'leads' else '' }}">
+    </form>
+    <div class="topbar-actions">
+      <button class="btn btn-primary btn-sm d-none d-md-inline-flex align-items-center gap-1" type="button" data-bs-toggle="modal" data-bs-target="#quickLog">{{ icon('phone-call', 16) }} Log call</button>
+      <a class="btn btn-outline-secondary btn-sm d-none d-md-inline-flex align-items-center gap-1" href="{{ url_for('leads.new') }}">{{ icon('user-plus', 16) }} Lead</a>
+      <button class="btn-icon" type="button" id="themeToggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <span class="theme-light">{{ icon('moon', 18) }}</span><span class="theme-dark">{{ icon('sun', 18) }}</span>
+      </button>
+      <div class="dropdown">
+        <button class="btn-icon avatar" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">{{ (current_user.name or current_user.email)[:1]|upper }}</button>
+        <ul class="dropdown-menu dropdown-menu-end shadow">
+          <li class="dropdown-header">{{ current_user.email }}</li>
+          <li><a class="dropdown-item" href="{{ url_for('settings.index') }}">{{ icon('settings', 16) }} Settings</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('auth.password') }}">{{ icon('key-round', 16) }} Change password</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="dropdown-item" type="submit">{{ icon('log-out', 16) }} Sign out</button></form></li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="content" tabindex="-1">
+    {% block subnav %}{% endblock %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<nav class="bottom-nav d-lg-none" aria-label="Quick navigation">
+  <a href="{{ url_for('overview.index') }}" class="{% if section == 'overview' %}active{% endif %}">{{ icon('layout-dashboard', 22) }}<span>Overview</span></a>
+  <a href="{{ url_for('leads.index') }}" class="{% if section == 'leads' %}active{% endif %}">{{ icon('users', 22) }}<span>Leads</span></a>
+  <button type="button" class="fab" data-bs-toggle="modal" data-bs-target="#quickLog" aria-label="Log a call">{{ icon('phone-call', 24) }}</button>
+  <a href="{{ url_for('calendar.index') }}" class="{% if section == 'calendar' %}active{% endif %}">{{ icon('calendar-check', 22) }}<span>Tasks</span>{% if nav_overdue %}<i class="dot" aria-label="{{ nav_overdue }} overdue"></i>{% endif %}</a>
+  <button type="button" id="drawerOpen2"><span>{{ icon('menu', 22) }}</span><span>More</span></button>
+</nav>
+
+{% include "partials/quick_log.html" %}
+{% include "partials/confirm.html" %}
+
+<div class="toast-container position-fixed top-0 end-0 p-3" id="toasts" aria-live="polite">
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+  <div class="toast show align-items-center border-0 toast-{{ cat }}" role="{{ 'alert' if cat == 'danger' else 'status' }}">
+    <div class="d-flex"><div class="toast-body">{{ icon({'success':'circle-check','danger':'circle-alert','warning':'triangle-alert'}.get(cat,'info'), 18) }} {{ msg }}</div>
+      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>
+  </div>
+  {% endfor %}
+</div>
+
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}?v=1"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "macros.html" import field, tabs, pill, status_badge, delete_button, csrf, empty %}
+{% set title = lead.name %}
+{% block crumbs %}<div class="crumbs"><a href="{{ url_for('leads.index') }}">Leads</a> / {{ lead.code }}</div>{% endblock %}
+{% block content %}
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap gap-3 align-items-center justify-content-between">
+    <div>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+        {{ pill(stage_labels[lead.status], 'primary', 'flag') }}
+        {% if lead.dnc %}{{ pill('Do not contact', 'bad', 'ban') }}{% endif %}
+        {% if lead.duplicate_of_id %}{{ pill('Duplicate response', 'warn', 'copy') }}{% endif %}
+        {% if lead.channel %}{{ pill(lead.channel.name, 'info', 'tag') }}{% endif %}
+        {% if not consent_ok and not lead.dnc %}{{ pill('Consent not verified', 'warn', 'shield-question') }}{% endif %}
+      </div>
+      <div class="small muted">{{ lead.phone or 'No phone' }} · {{ lead.email or 'No email' }} · {{ [lead.city, lead.state, lead.zip]|select|join(', ') or 'No address' }}</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if not lead.dnc %}<button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#quickLog" data-lead-id="{{ lead.id }}" data-lead-name="{{ lead.name }}" data-lead-code="{{ lead.code }}" data-lead-phone="{{ lead.phone or '' }}" data-lead-dnc="{{ 1 if lead.dnc else 0 }}" data-lead-consent="{{ 1 if consent_ok else 0 }}">{{ icon('phone-call', 15) }} Log call</button>{% endif %}
+      <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#apptBox">{{ icon('calendar-plus', 15) }} Appointment</button>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('leads.application', lead_id=lead.id) }}">{{ icon('file-plus', 15) }} Application</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('calendar.task_new', lead_id=lead.id) }}">{{ icon('list-plus', 15) }} Task</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('leads.edit', lead_id=lead.id) }}">{{ icon('pencil', 15) }} Edit</a>
+    </div>
+  </div>
+  <div class="collapse" id="apptBox"><form method="post" action="{{ url_for('leads.appointment', lead_id=lead.id) }}" class="card-body border-top row g-2 align-items-end" novalidate>
+    {{ appt_form.hidden_tag() }}
+    <div class="col-sm-4">{{ field(appt_form.scheduled_at, cls='mb-0') }}</div><div class="col-sm-3">{{ field(appt_form.kind, cls='mb-0') }}</div>
+    <div class="col-sm-3">{{ field(appt_form.notes, cls='mb-0') }}</div><div class="col-sm-2"><button class="btn btn-primary w-100" type="submit">Schedule</button></div>
+  </form></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card mb-3"><div class="card-head"><h2>Lead details</h2></div>
+      <dl class="detail-grid">
+        <div><dt>Received</dt><dd>{{ lead.acquired_date|fdate }}</dd></div>
+        <div><dt>Source</dt><dd>{{ lead.source.name if lead.source else '—' }}</dd></div>
+        <div><dt>Vendor</dt><dd>{{ lead.vendor.name if lead.vendor else '—' }}</dd></div>
+        <div><dt>Campaign</dt><dd>{% if lead.campaign %}<a href="{{ url_for('leads.campaign_detail', campaign_id=lead.campaign_id) }}">{{ lead.campaign.name }}</a>{% else %}—{% endif %}</dd></div>
+        <div><dt>Batch</dt><dd>{% if lead.batch %}<a href="{{ url_for('analytics.batch_detail', batch_id=lead.batch_id) }}">{{ lead.batch.name }}</a>{% else %}—{% endif %}</dd></div>
+        <div><dt>Mailing round</dt><dd>{{ ('Round ' ~ lead.mailing_round.round_no) if lead.mailing_round else '—' }}</dd></div>
+        <div><dt>Category</dt><dd>{{ lead.category.name if lead.category else '—' }}</dd></div>
+        <div><dt>Acquisition method</dt><dd>{{ lead.method.name if lead.method else '—' }}</dd></div>
+        <div><dt>Solicitation round</dt><dd>{{ lead.solicitation_round or '—' }}</dd></div>
+        <div><dt>Freshness</dt><dd>{{ (lead.freshness or '—')|capitalize }}</dd></div>
+        <div><dt>Sales method</dt><dd>{{ lead.sales_method.name if lead.sales_method else '—' }}</dd></div>
+        <div><dt>Territory</dt><dd>{{ lead.territory.name if lead.territory else '—' }}</dd></div>
+        <div><dt>Exclusive</dt><dd>{{ 'Yes' if lead.exclusive else 'Shared' }}</dd></div>
+        <div><dt>Acquisition cost</dt><dd>{{ lead.cost|money2 }}</dd></div>
+        <div><dt>Attempts</dt><dd>{{ lead.contact_attempts }}</dd></div>
+        <div><dt>First / last contact</dt><dd>{{ lead.first_contact_date|fdate or '—' }} / {{ lead.last_contact_date|fdate or '—' }}</dd></div>
+        <div><dt>Next follow-up</dt><dd>{{ lead.next_followup|fdate or '—' }}</dd></div>
+        <div><dt>Preferred contact</dt><dd>{{ lead.preferred_contact|replace('_', ' ')|capitalize }}</dd></div>
+        <div><dt>Permission</dt><dd>{{ lead.contact_permission|replace('_', ' ')|capitalize }}</dd></div>
+        <div><dt>Age</dt><dd>{{ lead.age or lead.age_range or '—' }}</dd></div>
+        {% for cf in current_user.settings.custom_fields %}<div><dt>{{ cf.label }}</dt><dd>{{ lead.custom.get(cf.key) or '—' }}</dd></div>{% endfor %}
+      </dl>
+      {% if lead.notes %}<div class="px-4 pb-3"><div class="small muted fw-semibold">Notes</div><div style="white-space: pre-wrap">{{ lead.notes }}</div></div>{% endif %}
+    </div>
+
+    {% if lead.mortgage %}{% set m = lead.mortgage %}
+    <div class="card mb-3"><div class="card-head"><h2>{{ icon('house', 16) }} Mortgage protection</h2></div>
+      <dl class="detail-grid">
+        <div><dt>Origination</dt><dd>{{ m.origination_date|fdate or '—' }}</dd></div>
+        <div><dt>Original amount</dt><dd>{{ m.original_amount|money }}</dd></div>
+        <div><dt>Est. balance</dt><dd>{{ m.balance_estimate|money }}</dd></div>
+        <div><dt>Term (orig / remaining)</dt><dd>{{ m.original_term_years or '—' }} / {{ m.remaining_term_years or '—' }} yrs</dd></div>
+        <div><dt>Loan purpose</dt><dd>{{ (m.loan_purpose or '—')|capitalize }}</dd></div>
+        <div><dt>Property ZIP</dt><dd>{{ m.property_zip or '—' }}</dd></div>
+        <div><dt>Original mailer</dt><dd>{{ m.original_mailer_date|fdate or '—' }}</dd></div>
+        <div><dt>Later mailers</dt><dd>{{ m.subsequent_dates()|map('string')|join(', ') or '—' }}</dd></div>
+        <div><dt>Response date</dt><dd>{{ m.response_date|fdate or '—' }}</dd></div>
+        <div><dt>Previous outcome</dt><dd>{{ m.previous_outcome or '—' }}</dd></div>
+        <div><dt>Why not before</dt><dd>{{ m.previous_no_purchase_reason or '—' }}</dd></div>
+        <div><dt>Prior coverage</dt><dd>{{ m.previous_coverage or '—' }}</dd></div>
+      </dl>
+      <div class="px-4 pb-3"><div class="small muted fw-semibold mb-1">Calculated timing (shown only when the dates exist)</div>
+        <div class="d-flex flex-wrap gap-2">
+        {% for key, label in [('since_origination','Days since origination'),('original_to_subsequent','Original → later mailer'),('mail_to_response','Mailing → response'),('response_to_acquisition','Response → received'),('acquisition_to_first_contact','Received → first contact')] %}
+          <span class="pill pill-neutral">{{ label }}: <strong>{{ timings.get(key) if timings.get(key) is not none else 'N/A' }}</strong></span>
+        {% endfor %}</div></div>
+    </div>
+    {% endif %}
+
+    <div class="card mb-3"><div class="card-head"><h2>Policies & applications</h2><a class="small" href="{{ url_for('leads.application', lead_id=lead.id) }}">+ Application</a></div>
+      {% if lead.policies %}
+      <div class="table-wrap"><table class="table"><thead><tr><th>Product</th><th>Status</th><th class="num">AP</th><th>Applied</th></tr></thead><tbody>
+      {% for p in lead.policies %}<tr><td><a href="{{ url_for('policies.detail', policy_id=p.id) }}">{{ p.carrier.name if p.carrier }} — {{ p.product.name if p.product }}</a></td>
+        <td>{{ status_badge(p.status, status_labels) }}</td><td class="num">{{ p.annual_premium|money2 }}</td><td>{{ p.app_date|fdate }}</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% else %}<p class="muted small px-4">No applications yet.</p>{% endif %}
+    </div>
+
+    <div class="card mb-3"><div class="card-head"><h2>Appointments</h2></div>
+      {% if lead.appointments %}
+      <ul class="list-unstyled px-4 mb-3">
+      {% for a in lead.appointments %}
+        <li class="d-flex flex-wrap gap-2 justify-content-between align-items-center py-2 border-bottom">
+          <span>{{ a.scheduled_at|localdt }} · {{ a.kind|replace('_',' ') }} {{ pill(a.status|replace('_',' ')|capitalize, {'completed':'good','scheduled':'info','no_show':'bad','cancelled':'neutral'}.get(a.status,'neutral')) }}{% if a.cancel_reason %} <span class="small muted">({{ a.cancel_reason.name }})</span>{% endif %}</span>
+          {% if a.status == 'scheduled' %}
+          <form method="post" action="{{ url_for('leads.appointment_status', appt_id=a.id) }}" class="d-flex gap-1">{{ csrf() }}
+            <select name="reason_id" class="form-select form-select-sm" aria-label="Reason if cancelled"><option value="">Reason…</option>{% for r in appt_cancel %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+            <button class="btn btn-sm btn-outline-success" name="status" value="completed">Held</button>
+            <button class="btn btn-sm btn-outline-secondary" name="status" value="no_show">No-show</button>
+            <button class="btn btn-sm btn-outline-secondary" name="status" value="cancelled">Cancelled</button></form>
+          {% endif %}
+        </li>
+      {% endfor %}</ul>
+      {% else %}<p class="muted small px-4">None scheduled.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    {% if not lead.dnc %}
+    <div class="card mb-3"><div class="card-head"><h2>Log an attempt</h2></div>
+      <form method="post" action="{{ url_for('leads.attempt', lead_id=lead.id) }}" class="card-body pt-1" novalidate>
+        {{ attempt_form.hidden_tag() }}
+        <div class="row g-2"><div class="col-7">{{ field(attempt_form.outcome) }}</div><div class="col-5">{{ field(attempt_form.channel) }}</div></div>
+        {{ field(attempt_form.followup) }}{{ field(attempt_form.notes, attrs={'rows':2}) }}
+        {% if not consent_ok %}{{ field(attempt_form.consent_ok) }}{% endif %}
+        <button class="btn btn-primary btn-sm" type="submit">Save attempt</button>
+      </form></div>
+    {% else %}
+    <div class="callout callout-bad">{{ icon('ban', 18) }}<div>This lead is flagged <strong>Do Not Contact</strong> and is excluded from prospecting queues and automatic prospecting tasks.</div></div>
+    {% endif %}
+
+    <div class="card mb-3"><div class="card-head"><h2>Tasks</h2><a class="small" href="{{ url_for('calendar.task_new', lead_id=lead.id) }}">+ Task</a></div>
+      {% if tasks %}<ul class="task-mini">{% for t in tasks %}
+        <li><form method="post" action="{{ url_for('calendar.complete', task_id=t.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+          <button class="check" {% if t.status != 'open' %}disabled{% endif %} aria-label="Complete {{ t.title }}">{{ icon('check', 14) }}</button></form>
+          <div class="{% if t.status != 'open' %}text-decoration-line-through muted{% endif %}">{{ t.title }}<div class="small {% if t.status == 'open' and t.due_date < today %}text-bad{% else %}muted{% endif %}">{{ t.due_date|fdate }}</div></div></li>
+      {% endfor %}</ul>{% else %}<p class="muted small px-4">No tasks.</p>{% endif %}
+    </div>
+
+    <div class="card mb-3"><div class="card-head"><h2>Activity timeline</h2></div>
+      {% if events %}<ul class="timeline">{% for at, ic, text, note in events %}
+        <li><span class="tl-dot">{{ icon(ic, 10) }}</span><div class="small">{{ text }}</div>{% if note %}<div class="small muted">{{ note }}</div>{% endif %}<div class="tl-time">{{ at|localdt }}</div></li>
+      {% endfor %}</ul>{% else %}<p class="muted small px-4">No activity yet.</p>{% endif %}
+    </div>
+    <div class="text-end">{{ delete_button(url_for('leads.delete', lead_id=lead.id), 'this lead and its activity history', 'Delete lead') }}</div>
+  </div>
+</div>
+{% endblock %}

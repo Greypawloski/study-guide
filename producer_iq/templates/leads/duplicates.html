@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, empty, csrf, pill %}
+{% set title = "Duplicate leads" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<p class="muted small">Leads sharing a phone number or email. Marking a record as a duplicate keeps it (and its history) but counts it as a duplicate respondent rather than a new unique lead in mailer metrics.</p>
+{% if groups %}
+{% for key, leads in groups %}
+<div class="card mb-3"><div class="card-head"><h2>{{ icon('copy', 16) }} Same {{ key[0] }}</h2><span class="small muted">{{ leads|length }} records</span></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Lead</th><th>Received</th><th>Stage</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for l in leads %}<tr><td><a href="{{ url_for('leads.detail', lead_id=l.id) }}">{{ l.name }}</a> <span class="cell-sub">{{ l.code }}</span></td>
+    <td>{{ l.acquired_date|fdate }}</td><td>{{ stage_labels[l.status] }}</td>
+    <td>{% if l.duplicate_of_id %}{{ pill('Duplicate', 'warn') }}{% else %}{{ pill('Primary', 'good') }}{% endif %}</td>
+    <td><form method="post" action="{{ url_for('leads.mark_duplicate', lead_id=l.id) }}" class="d-flex gap-1">{{ csrf() }}
+      <select name="of" class="form-select form-select-sm" aria-label="Duplicate of"><option value="none">Not a duplicate</option>
+      {% for o in leads if o.id != l.id %}<option value="{{ o.id }}" {% if l.duplicate_of_id == o.id %}selected{% endif %}>Duplicate of {{ o.code }}</option>{% endfor %}</select>
+      <button class="btn btn-sm btn-outline-secondary">Save</button></form></td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endfor %}
+{% else %}<div class="card">{{ empty('circle-check', 'No duplicates found', 'No two leads share a phone number or email address.') }}</div>{% endif %}
+{% endblock %}

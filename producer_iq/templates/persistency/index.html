@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "macros.html" import tip, chart, empty, csrf %}
+{% set title = "Policy Persistency" %}
+{% macro heatcell(c) -%}
+{% if c.rate is none %}<td class="heat na" title="Cohort too young or empty">—</td>
+{% else %}{% set r = c.rate|float %}{% set tone = 'good' if r >= 85 else ('warn' if r >= 70 else 'bad') %}
+<td class="heat" style="background: color-mix(in srgb, var(--{{ tone }}) {{ ((100 - r) * 0.6 + 8)|round|int if tone != 'good' else ((r - 60) * 0.5)|round|int }}%, transparent)" title="{{ c.persisted }} of {{ c.n }}">{{ r|round|int }}%<div class="cell-sub">n={{ c.n }}</div></td>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="callout callout-info">{{ icon('book-open', 18) }}<div><strong>Methodology.</strong> {{ method.describe() }} Persistency is calculated from historical status and payment records — never from current status alone — and only policies old enough to reach each observation point are included.</div></div>
+{% if n_policies %}
+<section class="kpi-grid mb-3">{% for c in overall %}
+  <div class="kpi"><div class="kpi-label">{{ c.days }}-day persistency {{ tip('Eligible: policies whose effective date is at least ' ~ c.days ~ ' days ago.') }}</div><div class="kpi-value">{{ c.rate|pct }}</div><div class="kpi-foot"><span class="kpi-sub">{{ c.persisted }} of {{ c.n }} eligible</span></div></div>
+{% endfor %}</section>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7"><div class="card h-100"><div class="card-head"><h2>Retention curves</h2>
+    <form method="get" data-autosubmit><select name="by" class="form-select form-select-sm" aria-label="Group by">{% for k, l, _ in groups %}<option value="{{ k }}" {% if k == group_key %}selected{% endif %}>By {{ l|lower }}</option>{% endfor %}</select></form></div>
+    {{ chart('cCurve', curve_chart, 300, 'Retention curves') }}</div></div>
+  <div class="col-lg-5"><div class="card h-100"><div class="card-head"><h2>When policies lapse {{ tip('Policy month in which lapses and cancellations took effect.') }}</h2></div>
+    {{ chart('cTiming', timing_chart, 220, 'Lapse timing') }}
+    <div class="px-4 pb-3"><div class="small muted fw-semibold mb-1">Cancellation reasons</div>
+    {% for n, c in reasons %}<div class="d-flex justify-content-between small border-bottom py-1"><span>{{ n }}</span><strong>{{ c }}</strong></div>{% else %}<p class="small muted">No reasons recorded.</p>{% endfor %}</div></div></div>
+</div>
+<div class="card mb-3"><div class="card-head"><h2>Persistency by {{ group_label|lower }}</h2></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>{{ group_label }}</th>{% for d in checkpoints %}<th class="text-center">{{ d }}d</th>{% endfor %}</tr></thead><tbody>
+  {% for g, cs in grouped.items() %}<tr><td>{{ g }}</td>{% for c in cs %}{{ heatcell(c) }}{% endfor %}</tr>{% endfor %}</tbody></table></div></div>
+<div class="card mb-3"><div class="card-head"><h2>Cohort heatmap by issue month</h2></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Issue month</th>{% for d in checkpoints %}<th class="text-center">{{ d }}d</th>{% endfor %}</tr></thead><tbody>
+  {% for month, cs in heat|reverse %}<tr><td>{{ month }}</td>{% for c in cs %}{{ heatcell(c) }}{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  <p class="small muted px-4">Green ≥ 85%, amber 70–84%, red &lt; 70%. Percentages are always shown, so colour is never the only signal.</p></div>
+{% else %}<div class="card mb-3">{{ empty('repeat', 'No issued policies yet', 'Persistency appears once policies are issued and premium payments are recorded.') }}</div>{% endif %}
+<form method="post" class="card card-body" style="max-width: 720px">{{ csrf() }}<h2 class="h6">Methodology settings</h2>
+  <div class="row g-2">
+    <div class="col-sm-5"><label class="form-label" for="iu">Cohort base</label><select id="iu" name="include_unpaid" class="form-select"><option value="0" {% if not s.persistency_include_unpaid %}selected{% endif %}>Placed policies (first premium paid)</option><option value="1" {% if s.persistency_include_unpaid %}selected{% endif %}>All issued policies</option></select></div>
+    <div class="col-sm-4"><label class="form-label" for="dc">Death claims</label><select id="dc" name="death_claims" class="form-select">{% for k, l in [('exclude','Exclude from cohort'),('persist','Count as persisting'),('lapse','Count as not persisting')] %}<option value="{{ k }}" {% if s.persistency_death_claims == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-sm-3"><label class="form-label" for="gd">Grace days</label><input id="gd" type="number" min="0" max="90" name="grace_days" class="form-control" value="{{ s.grace_days }}"></div>
+  </div><button class="btn btn-primary btn-sm mt-3">Apply</button></form>
+{% endblock %}

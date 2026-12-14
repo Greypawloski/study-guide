@@ -1,0 +1,9 @@
+{% extends "base.html" if current_user.is_authenticated else "bare.html" %}
+{% block content %}
+<div class="empty-state">
+  <div class="empty-icon">{{ icon('circle-alert', 28) }}</div>
+  <h2 class="h4">{{ title }}</h2>
+  <p>{{ message }}</p>
+  <a class="btn btn-primary" href="/">Go to overview</a>
+</div>
+{% endblock %}

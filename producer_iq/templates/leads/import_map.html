@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs %}
+{% set title = "Map columns" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<form method="post" class="card card-body">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2 class="h6">2. Match columns ({{ count }} rows)</h2>
+  <div class="table-wrap mb-3"><table class="table"><thead><tr><th>Column in file</th><th>Imports as</th><th>Sample values</th></tr></thead><tbody>
+  {% for h in headers %}<tr><td><strong>{{ h }}</strong></td><td><select name="map_{{ loop.index0 }}" class="form-select form-select-sm" aria-label="Field for {{ h }}"><option value="">Ignore</option>
+    {% for f in fields %}<option value="{{ f }}" {% if mapping.get(h) == f %}selected{% endif %}>{{ f|replace('_',' ') }}</option>{% endfor %}</select></td>
+    <td class="small muted">{% for r in rows %}{{ r.get(h, '')|truncate(24) }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <h2 class="h6">3. Apply to every imported lead</h2>
+  <div class="row g-2">
+    {% for name, label in [('batch','Lead batch'),('source','Lead source'),('vendor','Vendor'),('campaign','Campaign'),('category','Lead category'),('method','Acquisition method'),('channel','Lead classification'),('sales_method','Sales method')] %}
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="d_{{ name }}">{{ label }}</label><select id="d_{{ name }}" name="{{ name }}" class="form-select">{% for v, l in opts[name] %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+    {% endfor %}
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="d_round">Solicitation round</label><select id="d_round" name="solicitation_round" class="form-select"><option value="">Unknown / n.a.</option><option value="1">1st mailer</option><option value="2">2nd mailer (second chance)</option><option value="3">3rd mailer</option><option value="4">4th+ mailer</option></select></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="d_fresh">Freshness</label><select id="d_fresh" name="freshness" class="form-select"><option value="">—</option><option value="fresh">Fresh response</option><option value="aged">Aged</option><option value="recycled">Recycled</option></select></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="d_date">Date received (if no date column)</label><input id="d_date" type="date" name="acquired_date" class="form-control" value="{{ today }}"></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="d_dup">Duplicates</label><select id="d_dup" name="duplicates" class="form-select"><option value="skip">Skip rows matching an existing lead</option><option value="flag">Import and flag as duplicate</option></select></div>
+  </div>
+  <div class="mt-3 d-flex gap-2"><button class="btn btn-primary" type="submit">{{ icon('check', 16) }} Import {{ count }} rows</button><a class="btn btn-link" href="{{ url_for('leads.import_csv') }}">Start over</a></div>
+</form>
+{% endblock %}

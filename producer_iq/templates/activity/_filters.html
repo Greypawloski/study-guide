@@ -1,0 +1,14 @@
+{% macro filterbar(opts, presets, preset, keep=[], extra=None) -%}
+<form method="get" class="card card-body mb-3 py-2" data-autosubmit>
+  {% for k in keep %}{% if request.args.get(k) %}<input type="hidden" name="{{ k }}" value="{{ request.args.get(k) }}">{% endif %}{% endfor %}
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <select name="period" class="form-select form-select-sm w-auto" aria-label="Period">{% for k, l in presets if k != 'custom' %}<option value="{{ k }}" {% if preset == k %}selected{% endif %}>{{ l }}</option>{% endfor %}<option value="custom" {% if preset == 'custom' %}selected{% endif %}>Custom…</option></select>
+    {% if preset == 'custom' %}<input type="date" name="start" class="form-control form-control-sm w-auto" value="{{ request.args.get('start', '') }}" aria-label="Start"><input type="date" name="end" class="form-control form-control-sm w-auto" value="{{ request.args.get('end', '') }}" aria-label="End">{% endif %}
+    {% for name in ['channel','vendor','batch','campaign','window','hour','dow','sales_method','session'] %}
+    <select name="{{ name }}" class="form-select form-select-sm w-auto" aria-label="{{ opts[name][0][1] }}">{% for v, l in opts[name] %}<option value="{{ v }}" {% if request.args.get(name) == v|string and v != '' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    {% endfor %}
+    {% if extra %}{{ extra }}{% endif %}
+    <a class="btn btn-sm btn-link" href="{{ request.path }}">Reset</a>
+  </div>
+</form>
+{%- endmacro %}

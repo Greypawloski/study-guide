@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "macros.html" import field, tabs %}
+{% block subnav %}{% if subnav %}{{ tabs(subnav, active) }}{% endif %}{% endblock %}
+{% block content %}
+<form method="post" class="card card-body" style="max-width: 820px" novalidate>
+  {{ form.hidden_tag() }}
+  {% if intro %}<p class="muted small">{{ intro }}</p>{% endif %}
+  <div class="row">
+  {% for f in form if f.type not in ('CSRFTokenField', 'HiddenField') %}
+    <div class="{% if f.type in ('TextAreaField',) %}col-12{% else %}col-sm-6{% endif %}">{{ field(f) }}</div>
+  {% endfor %}
+  </div>
+  <div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Save</button>{% if back %}<a class="btn btn-link" href="{{ back }}">Cancel</a>{% endif %}</div>
+</form>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, chart, maturity, empty, period_bar %}
+{% from "analytics/_cell.html" import cell %}
+{% set title = "Lead Source Analytics" %}
+{% block subnav %}{{ tabs(subtabs, 'index') }}{% endblock %}
+{% block content %}
+<form method="get" class="card card-body mb-3" id="cmpForm">
+  <div class="row g-2 align-items-end">
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="dim">Compare by</label>
+      <select id="dim" name="dimension" class="form-select" data-clear-on-change="keys">{% for d, l in dims %}<option value="{{ d }}" {% if d == dim %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="hz">Observation window {{ tip('Equal-window comparison: each lead is judged only on what happened in its first N days, and leads younger than N days are excluded. Use this to compare new and established cohorts fairly.') }}</label>
+      <select id="hz" name="horizon" class="form-select">{% for v, l in horizons %}<option value="{{ v }}" {% if horizon == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="rank">Rank cohorts by</label>
+      <select id="rank" name="rank" class="form-select">{% for k, l, f, b, t in metrics if b %}<option value="{{ k }}" {% if rank == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-lg-3"><label class="form-label" for="period">Leads acquired</label>
+      <select id="period" name="period" class="form-select">{% for k, l in presets if k != 'custom' %}<option value="{{ k }}" {% if preset == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  </div>
+  <fieldset class="mt-3"><legend class="form-label">Cohorts to compare (select any combination)</legend>
+    <div class="chips">{% for k, label, n in all_keys %}<label class="chip"><input type="checkbox" class="form-check-input me-1" name="keys" value="{{ k }}" {% if k in keys %}checked{% endif %}> {{ label }} <span class="muted">({{ n }})</span></label>{% endfor %}
+    {% if not all_keys %}<span class="small muted">No leads in this range.</span>{% endif %}</div></fieldset>
+  <div class="mt-3"><button class="btn btn-primary btn-sm" type="submit">{{ icon('refresh-cw', 14) }} Update comparison</button></div>
+</form>
+
+{% if rows %}
+<div class="callout callout-info">{{ icon('lightbulb', 18) }}<div><strong>Read this before deciding.</strong> These are associations in your recorded data, not proof that a source causes better results — sales method, timing, effort and market conditions also differ. Rankings prioritize chargeback-adjusted profit, not submitted premium.</div></div>
+{% for kind, text in warns %}<div class="callout callout-warn">{{ icon('triangle-alert', 18) }}<div>{{ text }}</div></div>{% endfor %}
+
+<div class="row g-3 mb-3">
+{% for r in rows %}
+  <div class="col-sm-6 col-xl-4"><div class="card cohort-card h-100">
+    <div class="d-flex justify-content-between align-items-start gap-2"><h3>{{ r.label }}</h3>{{ maturity(r.maturity) }}</div>
+    <div class="small muted mb-2">{{ r.n }} leads · {{ r.placed }} placed policies{% if r.small_sample %} · {{ pill('small sample', 'warn') }}{% endif %}</div>
+    <div class="d-flex gap-4 flex-wrap">
+      <div><div class="small muted">Net cash profit</div><div class="big-num {{ 'text-good' if r.net_profit >= 0 else 'text-bad' }}">{{ r.net_profit|money }}</div></div>
+      <div><div class="small muted">Profit / lead</div><div class="big-num">{{ r.profit_per_lead|money2 if r.profit_per_lead is not none else 'N/A' }}</div></div>
+      <div><div class="small muted">ROI</div><div class="big-num">{{ r.roi|pct(0) }}</div></div>
+    </div>
+    <div class="mt-2"><div class="d-flex justify-content-between small"><span>Acquisition cost recovered</span><span>{{ r.cost_recovered_pct|pct(0) }}</span></div>
+      {% set rec = (r.cost_recovered_pct or 0)|float %}<div class="progress" role="progressbar" aria-valuenow="{{ rec|round }}" aria-valuemin="0" aria-valuemax="100" aria-label="Cost recovered"><div class="progress-bar {{ 'good' if rec >= 100 else 'warn' }}" style="width: {{ [rec, 100]|min }}%"></div></div></div>
+    <div class="small muted mt-2">Exposure still at risk: <strong class="text-bad">{{ r.exposure|money }}</strong></div>
+  </div></div>
+{% endfor %}
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>Chargeback-adjusted profitability</h2>{{ tip('Net cash profit and earned-commission profit, with outstanding chargeback exposure shown below zero.') }}</div>{{ chart('cProfit', chart_profit, 300, 'Profit by cohort') }}</div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-head"><h2>Trend by acquisition month</h2>
+    <form method="get" data-autosubmit>{% for k, v in request.args.items(multi=True) if k != 'trend' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <select name="trend" class="form-select form-select-sm" aria-label="Trend metric">{% for k, l in [('profit_per_lead','Profit per lead'),('paid_conversion','Paid conversion'),('contact_rate','Contact rate'),('closing_rate','Closing rate'),('cost_per_paid','Cost per paid policy')] %}<option value="{{ k }}" {% if trend_metric == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form></div>
+    {{ chart('cTrend', chart_trend, 300, 'Rolling 3-month trend') }}<p class="legend-note px-3">3-month rolling average of each monthly acquisition cohort.</p></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-head"><h2>Comparison matrix</h2><span class="small muted">★ best value per metric · click a column header to sort</span></div>
+  <div class="table-wrap" style="max-height: 75vh"><table class="table matrix">
+    <thead><tr><th>Metric</th>{% for r in rows %}<th class="num">{{ r.label }}<div class="cell-sub">{{ r.n }} leads</div></th>{% endfor %}</tr></thead>
+    <tbody>
+    <tr><td>Cohort maturity {{ tip('Share of placed policies past their chargeback period.') }}</td>{% for r in rows %}<td class="num">{{ maturity(r.maturity) }}<div class="cell-sub">{{ r.pct_past_cb|pct(0) }} past period</div></td>{% endfor %}</tr>
+    <tr><td>Avg lead age (days)</td>{% for r in rows %}<td class="num">{{ r.avg_lead_age|num }}</td>{% endfor %}</tr>
+    {% for key, label, fmt, better, t in metrics %}
+    <tr><td>{{ label }} {{ tip(t) }}</td>{% for r in rows %}{{ cell(r, key, fmt, best) }}{% endfor %}</tr>
+    {% endfor %}
+    <tr><td>Attributable hours {{ tip('Work-session hours tagged to the cohort’s batch, campaign, source, sales method or territory.') }}</td>{% for r in rows %}<td class="num">{{ r.hours|num(1) }}</td>{% endfor %}</tr>
+    </tbody></table></div>
+  <p class="small muted px-4 pt-2">General overhead not allocated to cohorts: {{ unattributed[2]|money }} (set an allocation rule on an expense to spread it).{% if unattributed[0] %} Direct expenses with no matching leads: {{ unattributed[0]|money }}.{% endif %}{% if unattributed[1] %} Untagged work hours: {{ unattributed[1]|num(1) }}.{% endif %}</p>
+</div>
+{% else %}
+<div class="card">{{ empty('chart-column', 'Nothing to compare yet', 'Add leads with sources and classifications (or load the demo data in Settings) to compare acquisition channels.') }}</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, field %}
+{% set title = "Dialer" %}
+{% block subnav %}{{ tabs(subtabs, 'index') }}{% endblock %}
+{% block content %}
+<div id="dialer" data-state-url="{{ url_for('activity.api_state') }}" data-session-url="{{ url_for('activity.api_session') }}"
+     data-event-url="{{ url_for('activity.api_event') }}" data-undo-url="{{ url_for('activity.api_undo') }}"
+     data-lead-url="{{ url_for('activity.api_lead') }}" data-app-url="{{ url_for('activity.api_application') }}"
+     data-history-url="/activity/api/history/">
+<div class="row g-3">
+<div class="col-xl-8">
+  <div class="card mb-3 dial-session">
+    <div class="card-body">
+      <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between">
+        <div><div class="small muted" id="sessStatus">No session running</div>
+          <div class="dial-clock" id="clock" aria-live="off">0:00:00</div>
+          <div class="small muted"><span id="dialClock">Dialing 0:00</span> · <span id="breakClock">Break 0:00</span></div></div>
+        <div class="d-flex flex-wrap gap-2" id="sessButtons">
+          <button class="btn btn-success btn-lg" data-sess="start" type="button">{{ icon('play', 18) }} Start session</button>
+          <button class="btn btn-warning btn-lg" data-sess="pause" type="button" hidden>{{ icon('pause', 18) }} Pause</button>
+          <button class="btn btn-success btn-lg" data-sess="resume" type="button" hidden>{{ icon('play', 18) }} Resume</button>
+          <button class="btn btn-outline-danger btn-lg" data-sess="end" type="button" hidden data-confirm-js="End this session?">{{ icon('square', 18) }} End</button>
+        </div>
+      </div>
+      <div class="row g-2 mt-2 attr-bar">
+        <div class="col-6 col-md-3"><label class="form-label" for="attrChannel">Lead type</label><select id="attrChannel" class="form-select form-select-sm" data-attr="channel_id">{% for v, l in channels %}<option value="{{ v }}" {% if attrs.get('channel_id') == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="attrVendor">Vendor</label><select id="attrVendor" class="form-select form-select-sm" data-attr="vendor_id">{% for v, l in vendors %}<option value="{{ v }}" {% if attrs.get('vendor_id') == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="attrBatch">Batch</label><select id="attrBatch" class="form-select form-select-sm" data-attr="batch_id">{% for v, l in batches %}<option value="{{ v }}" {% if attrs.get('batch_id') == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-6 col-md-3"><label class="form-label" for="attrActivity">Doing</label><select id="attrActivity" class="form-select form-select-sm" data-activity>{% for v, l in activities %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+      </div>
+      <p class="small muted mb-0 mt-2">Changing these mid-session starts a new segment, so every later dial, hour and conversion is attributed to the new lead type without losing earlier attribution.</p>
+    </div>
+  </div>
+
+  <div class="card mb-3"><div class="card-body">
+    <div class="d-flex gap-2 flex-wrap align-items-center mb-2">
+      <div class="flex-grow-1 position-relative"><input id="leadSearch" class="form-control" type="search" placeholder="Find lead by name, phone or ID…" autocomplete="off" aria-label="Find lead"><ul id="leadResults" class="ql-results position-absolute w-100 bg-body shadow-sm" style="z-index:5"></ul></div>
+      <button class="btn btn-outline-primary" id="nextLead" type="button">{{ icon('skip-forward', 16) }} Next lead <kbd class="d-none d-md-inline">L</kbd></button>
+    </div>
+    <div id="leadCard" class="ql-lead" hidden></div>
+    <div id="consentBox" class="alert alert-warning py-2 small" hidden><label class="d-flex gap-2"><input type="checkbox" class="form-check-input" id="consentOk"> Contact permission isn’t verified for this lead. I confirm I checked consent, do-not-call status and calling-hour rules before dialing.</label></div>
+    <div class="dial-grid" role="group" aria-label="Call outcomes">
+      <button type="button" class="dbtn dbtn-dial" data-act="dial">{{ icon('phone-outgoing', 20) }}<span>Dial</span><kbd>D</kbd></button>
+      <button type="button" class="dbtn" data-act="no_answer">{{ icon('phone-missed', 20) }}<span>No answer</span><kbd>N</kbd></button>
+      <button type="button" class="dbtn" data-act="voicemail">{{ icon('voicemail', 20) }}<span>Voicemail</span><kbd>V</kbd></button>
+      <button type="button" class="dbtn" data-act="busy">{{ icon('phone-off', 20) }}<span>Busy / dead</span><kbd>B</kbd></button>
+      <button type="button" class="dbtn dbtn-good" data-act="pickup">{{ icon('phone-call', 20) }}<span>Pickup</span><kbd>P</kbd></button>
+      <button type="button" class="dbtn" data-act="not_interested">{{ icon('thumbs-down', 20) }}<span>Not interested</span><kbd>I</kbd></button>
+      <button type="button" class="dbtn" data-act="wrong_number">{{ icon('user-x', 20) }}<span>Wrong number</span><kbd>W</kbd></button>
+      <button type="button" class="dbtn" data-act="callback">{{ icon('phone-forwarded', 20) }}<span>Callback</span><kbd>C</kbd></button>
+      <button type="button" class="dbtn dbtn-good" data-act="appt_set">{{ icon('calendar-plus', 20) }}<span>Appt booked</span><kbd>A</kbd></button>
+      <button type="button" class="dbtn dbtn-good" data-act="one_call">{{ icon('zap', 20) }}<span>One-call close attempt</span><kbd>O</kbd></button>
+      <button type="button" class="dbtn dbtn-good" data-act="presentation">{{ icon('presentation', 20) }}<span>Presentation done</span><kbd>R</kbd></button>
+      <button type="button" class="dbtn dbtn-win" data-act="close">{{ icon('handshake', 20) }}<span>Close</span><kbd>X</kbd></button>
+      <button type="button" class="dbtn dbtn-win" data-act="app_written">{{ icon('file-pen', 20) }}<span>App written</span><kbd>F</kbd></button>
+      <button type="button" class="dbtn dbtn-win" data-act="app_submitted">{{ icon('send', 20) }}<span>App submitted</span><kbd>S</kbd></button>
+      <button type="button" class="dbtn dbtn-bad" data-act="dnc_request">{{ icon('ban', 20) }}<span>Do not contact</span></button>
+      <button type="button" class="dbtn dbtn-undo" id="undoBtn" disabled>{{ icon('undo-2', 20) }}<span>Undo</span><kbd>Z</kbd></button>
+    </div>
+    <p class="small muted mt-2 mb-0">Each outcome records its dial exactly once: pressing <em>Dial</em> then <em>No answer</em> is one dial; <em>Pickup</em> then <em>Appt booked</em> is one dial with one pickup. Do-not-contact leads are blocked and excluded from the queue.</p>
+  </div></div>
+
+  <div class="card"><div class="card-head"><h2>Today’s activity log</h2><span class="small muted">Change an outcome or delete a mistaken entry — corrections are audit-logged and never add dials.</span></div>
+    <div class="table-wrap" style="max-height: 420px"><table class="table"><thead><tr><th>Time</th><th>Lead</th><th>Outcome</th><th class="hide-sm">Attempt</th><th></th></tr></thead><tbody id="historyBody"></tbody></table></div></div>
+</div>
+
+<div class="col-xl-4">
+  <div class="card mb-3"><div class="card-head"><h2>This session</h2>{{ tip('Live metrics for the running session. Ratios use event-level dials and pickups.') }}</div>
+    <dl class="stat-list" style="grid-template-columns: repeat(2, 1fr)" id="liveStats"></dl></div>
+  <div class="card mb-3"><div class="card-head"><h2>Today’s plan</h2><span class="forecast-badge">Pace</span></div>
+    <div class="px-4 pb-3" id="planBox"><p class="small muted">Set a monthly submitted-AP goal in Goals & Forecasting to see today’s targets.</p></div></div>
+  <div class="card"><div class="card-head"><h2>Today so far</h2></div><dl class="stat-list" style="grid-template-columns: repeat(2, 1fr)" id="todayStats"></dl></div>
+  <p class="small muted mt-3">Dialing windows ({% for w in windows %}{{ w.label }} {{ w.start }}–{{ w.end }}{% if not loop.last %}, {% endif %}{% endfor %}) are productivity benchmarks only — never permission to call. Consent, do-not-call status and calling-hour rules always take precedence.</p>
+</div></div>
+</div>
+
+<div class="modal fade" id="apptModal" tabindex="-1" aria-labelledby="apptTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h6" id="apptTitle">Book appointment</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body"><label class="form-label" for="apptAt">Date & time (your time zone)</label><input type="datetime-local" id="apptAt" class="form-control mb-2">
+    <label class="form-label" for="apptKind">Type</label><select id="apptKind" class="form-select"><option value="phone">Phone</option><option value="video">Video</option><option value="in_person">In person</option></select></div>
+  <div class="modal-footer"><button class="btn btn-primary" id="apptSave" type="button">Book</button></div></div></div></div>
+<div class="modal fade" id="closeModal" tabindex="-1" aria-labelledby="closeTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h6" id="closeTitle">Record close</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body"><label class="form-label" for="closeAp">Expected annualized premium (optional)</label><div class="input-group mb-2"><span class="input-group-text">$</span><input id="closeAp" class="form-control" inputmode="decimal"></div>
+    <label class="form-label" for="closeCat">Product category</label><select id="closeCat" class="form-select">{% for v, l in product_categories %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <p class="small muted mt-2 mb-0">A close is the prospect agreeing to buy. Applications are recorded separately — one close can lead to several.</p></div>
+  <div class="modal-footer"><button class="btn btn-primary" id="closeSave" type="button">Save close</button></div></div></div></div>
+<div class="modal fade" id="appModal" tabindex="-1" aria-labelledby="appTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h6" id="appTitle">Application written</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body"><div class="row g-2">
+    <div class="col-6">{{ field(app_form.carrier_id) }}</div><div class="col-6">{{ field(app_form.product_id) }}</div>
+    <div class="col-6">{{ field(app_form.modal_premium) }}</div><div class="col-6">{{ field(app_form.frequency) }}</div>
+    <div class="col-6">{{ field(app_form.payments_per_year) }}</div><div class="col-6">{{ field(app_form.face_amount) }}</div></div>
+    <label class="form-check"><input type="checkbox" class="form-check-input" id="appSubmitNow"> Submitted to the carrier now</label></div>
+  <div class="modal-footer"><button class="btn btn-primary" id="appSave" type="button">Save application</button></div></div></div></div>
+<script type="application/json" id="prodMap">{{ prod_map|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/forms.js') }}"></script><script src="{{ url_for('static', filename='js/dialer.js') }}"></script>{% endblock %}

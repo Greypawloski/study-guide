@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, chart, maturity %}
+{% from "analytics/_cell.html" import cell %}
+{% set title = b.name %}
+{% block subnav %}{{ tabs(subtabs, 'batches') }}{% endblock %}
+{% block content %}
+<div class="toolbar"><div class="d-flex gap-2 align-items-center flex-wrap">{{ maturity(m.maturity) }}<span class="small muted">{{ b.vendor.name if b.vendor }} · purchased {{ b.purchase_date|fdate }} · {{ b.quantity }} leads · {{ 'Exclusive' if b.exclusive else 'Shared' }}{% if b.solicitation_round %} · round {{ b.solicitation_round }}{% endif %}{% if b.freshness %} · {{ b.freshness }}{% endif %}{% if b.lead_age_days %} · {{ b.lead_age_days }} days old{% endif %}</span></div>
+  <div class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('leads.batch_form', batch_id=b.id) }}">Edit batch</a><a class="btn btn-sm btn-primary" href="{{ url_for('leads.new', batch_id=b.id) }}">{{ icon('plus', 14) }} Add lead</a></div></div>
+<section class="kpi-grid mb-3">
+  <div class="kpi"><div class="kpi-label">Initial investment {{ tip('Total purchase cost − credits + direct expenses tagged to this batch.') }}</div><div class="kpi-value">{{ m.investment|money2 }}</div><div class="kpi-foot"><span class="kpi-sub">credits {{ b.credits|money2 }}</span></div></div>
+  <div class="kpi"><div class="kpi-label">Leads worked</div><div class="kpi-value">{{ m.worked_rate|pct(0) }}</div><div class="kpi-foot"><span class="kpi-sub">{{ m.unworked }} unworked</span></div></div>
+  <div class="kpi"><div class="kpi-label">Revenue generated</div><div class="kpi-value">{{ m.net_cash_commission|money2 }}</div><div class="kpi-foot"><span class="kpi-sub">net cash commission</span></div></div>
+  <div class="kpi"><div class="kpi-label">Cost recovered</div><div class="kpi-value">{{ m.recovery_pct|pct(0) }}</div></div>
+  <div class="kpi"><div class="kpi-label">Net cash profit</div><div class="kpi-value {{ 'text-good' if m.net_profit >= 0 else 'text-bad' }}">{{ m.net_profit|money2 }}</div></div>
+  <div class="kpi"><div class="kpi-label">Earned-commission profit</div><div class="kpi-value">{{ m.earned_profit|money2 }}</div></div>
+  <div class="kpi"><div class="kpi-label">Chargeback exposure</div><div class="kpi-value text-bad">{{ m.exposure|money2 }}</div></div>
+  <div class="kpi"><div class="kpi-label">Profit / lead</div><div class="kpi-value">{{ m.profit_per_lead|money2 if m.profit_per_lead is not none else 'N/A' }}</div></div>
+  <div class="kpi"><div class="kpi-label">Profit / hour</div><div class="kpi-value">{{ m.profit_per_hour|money2 if m.profit_per_hour is not none else 'N/A' }}</div></div>
+  <div class="kpi"><div class="kpi-label">Time to recover {{ tip('Days from purchase until cumulative net commission (after chargebacks) first covered the investment.') }}</div><div class="kpi-value">{{ (m.days_to_recover ~ ' days') if m.days_to_recover is not none else 'Not yet' }}</div></div>
+</section>
+<div class="card mb-3"><div class="card-head"><h2>Investment recovery</h2></div>{% if m.curve %}{{ chart('cRec', curve, 260, 'Cumulative net cash vs investment') }}{% else %}<p class="small muted px-4">No commission has been received for this batch yet.</p>{% endif %}</div>
+<div class="row g-3">
+<div class="col-lg-5"><div class="card"><div class="card-head"><h2>All metrics</h2></div><div class="table-wrap"><table class="table"><tbody>
+  {% for key, label, fmt, better, t in metrics %}<tr><td class="small">{{ label }}</td>{{ cell(m, key, fmt, {}) }}</tr>{% endfor %}</tbody></table></div></div></div>
+<div class="col-lg-7"><div class="card"><div class="card-head"><h2>Leads in batch ({{ leads|length }})</h2><a class="small" href="{{ url_for('leads.index', batch=b.id) }}">Open list</a></div>
+  <div class="table-wrap" style="max-height: 640px"><table class="table" data-table><thead><tr><th data-sort="text">Lead</th><th data-sort="text">Stage</th><th data-sort="num" class="num">Attempts</th><th data-sort="num" class="num">Cost</th></tr></thead><tbody>
+  {% for l in leads %}<tr><td><a href="{{ url_for('leads.detail', lead_id=l.id) }}">{{ l.name }}</a></td><td>{{ stage_labels[l.status] }}</td><td class="num">{{ l.contact_attempts }}</td><td class="num">{{ l.cost|money2 }}</td></tr>{% endfor %}
+  </tbody></table></div></div></div></div>
+{% endblock %}

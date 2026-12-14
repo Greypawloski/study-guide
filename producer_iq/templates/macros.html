@@ -1,0 +1,118 @@
+{% macro tip(text) -%}
+<button type="button" class="tip" data-bs-toggle="tooltip" data-bs-title="{{ text }}" aria-label="About this metric: {{ text }}">{{ icon('info', 14) }}</button>
+{%- endmacro %}
+
+{% macro fmtv(v, fmt) -%}
+{%- if fmt == 'money' -%}{{ v|money }}
+{%- elif fmt == 'money2' -%}{{ v|money2 }}
+{%- elif fmt == 'int' -%}{{ v|num }}
+{%- elif fmt == 'ratio' -%}{{ v|pct }}
+{%- elif fmt == 'pct' -%}{{ v|pct }}
+{%- elif fmt == 'persist' -%}{{ v.rate|pct if v else 'N/A' }}
+{%- elif fmt == 'days' -%}{{ (v|num(0) ~ ' d') if v is not none else 'N/A' }}
+{%- else -%}{{ v }}{%- endif -%}
+{%- endmacro %}
+
+{% macro sub(v, fmt) -%}
+{%- if fmt == 'ratio' and v and v.n -%}{{ v.k }} of {{ v.n }}{% if v.ci %} · 95% CI {{ v.ci[0] }}–{{ v.ci[1] }}%{% endif %}
+{%- elif fmt == 'persist' and v -%}{{ v.persisted }} of {{ v.n }} eligible ({{ v.days }}-day)
+{%- endif -%}
+{%- endmacro %}
+
+{% macro kpi(label, value, fmt, tooltip, d=None, tone=None, big=False, href=None) -%}
+<div class="kpi {% if big %}kpi-big{% endif %}">
+  <div class="kpi-label">{{ label }} {{ tip(tooltip) }}</div>
+  <div class="kpi-value">{% if href %}<a href="{{ href }}">{{ fmtv(value, fmt) }}</a>{% else %}{{ fmtv(value, fmt) }}{% endif %}</div>
+  <div class="kpi-foot">
+    {% if d is not none or tone %}<span class="{% if tone == 'down' %}invert{% endif %}">{{ d|delta }}</span>{% endif %}
+    <span class="kpi-sub">{{ sub(value, fmt) }}</span>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro field(f, cls='', label=True, help=None, attrs={}) -%}
+<div class="mb-3 {{ cls }} {% if f.type == 'BooleanField' %}form-check{% endif %}">
+  {% if f.type == 'BooleanField' %}
+    {{ f(class_='form-check-input' ~ (' is-invalid' if f.errors else ''), **attrs) }}
+    {{ f.label(class_='form-check-label') }}
+  {% else %}
+    {% if label %}{{ f.label(class_='form-label') }}{% endif %}
+    {% set base = 'form-select' if f.type in ('SelectField', 'SelectMultipleField') else 'form-control' %}
+    {% if f.type == 'MoneyField' %}
+      <div class="input-group"><span class="input-group-text">$</span>{{ f(class_=base ~ (' is-invalid' if f.errors else ''), inputmode='decimal', **attrs) }}</div>
+    {% else %}
+      {{ f(class_=base ~ (' is-invalid' if f.errors else ''), **attrs) }}
+    {% endif %}
+  {% endif %}
+  {% if help %}<div class="form-text">{{ help }}</div>{% endif %}
+  {% for e in f.errors %}<div class="invalid-feedback d-block">{{ icon('circle-alert', 14) }} {{ e }}</div>{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro empty(ic, title, text, url=None, action=None) -%}
+<div class="empty-state">
+  <div class="empty-icon">{{ icon(ic, 28) }}</div>
+  <h3>{{ title }}</h3>
+  <p>{{ text }}</p>
+  {% if url %}<a class="btn btn-primary" href="{{ url }}">{{ action }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% set STATUS_STYLE = {
+  'pending': ('neutral', 'hourglass'), 'approved': ('info', 'badge-check'), 'issued_unpaid': ('warn', 'clock'),
+  'active': ('good', 'circle-check'), 'overdue': ('warn', 'triangle-alert'), 'pending_lapse': ('bad', 'triangle-alert'),
+  'lapsed': ('bad', 'circle-x'), 'cancelled': ('bad', 'circle-x'), 'reinstated': ('good', 'rotate-ccw'),
+  'declined': ('bad', 'ban'), 'withdrawn': ('neutral', 'undo-2'), 'death_claim': ('neutral', 'heart') } %}
+
+{% macro status_badge(status, labels) -%}
+{% set s = STATUS_STYLE.get(status, ('neutral', 'circle')) %}
+<span class="pill pill-{{ s[0] }}">{{ icon(s[1], 13) }} {{ labels.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro pill(text, tone='neutral', ic=None) -%}
+<span class="pill pill-{{ tone }}">{% if ic %}{{ icon(ic, 13) }} {% endif %}{{ text }}</span>
+{%- endmacro %}
+
+{% macro maturity(m) -%}
+{% set tones = {'mature': ('good', 'circle-check'), 'maturing': ('warn', 'hourglass'), 'immature': ('bad', 'sprout'), 'none': ('neutral', 'minus')} %}
+{% set t = tones.get(m[0], ('neutral','minus')) %}
+<span class="pill pill-{{ t[0] }}" data-bs-toggle="tooltip" data-bs-title="{{ m[1] }}">{{ icon(t[1], 13) }} {{ m[0]|capitalize if m[0] != 'none' else 'No data' }}</span>
+{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}
+
+{% macro delete_button(url, what, label='Delete', cls='btn btn-outline-danger btn-sm') -%}
+<form method="post" action="{{ url }}" class="d-inline" data-confirm="Delete {{ what }}? This can't be undone.">
+  {{ csrf() }}<button class="{{ cls }}" type="submit">{{ icon('trash-2', 15) }} {{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% macro period_bar(presets, preset, start, end, extra={}) -%}
+<form class="period-bar" method="get" data-autosubmit>
+  {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <div class="seg" role="group" aria-label="Date range">
+    {% for k, l in presets %}{% if k != 'custom' %}
+    <button type="submit" name="period" value="{{ k }}" class="seg-btn {% if preset == k %}active{% endif %}" {% if preset == k %}aria-pressed="true"{% endif %}>{{ l }}</button>
+    {% endif %}{% endfor %}
+  </div>
+  <div class="custom-range">
+    <input type="date" name="start" class="form-control form-control-sm" value="{{ start.isoformat() if start and preset == 'custom' else '' }}" aria-label="Start date">
+    <span>–</span>
+    <input type="date" name="end" class="form-control form-control-sm" value="{{ end.isoformat() if end and preset == 'custom' else '' }}" aria-label="End date">
+    <button class="btn btn-sm btn-outline-secondary" type="submit" name="period" value="custom">Apply</button>
+  </div>
+</form>
+{%- endmacro %}
+
+{% macro chart(id, cfg, height=260, label='Chart') -%}
+<div class="chart-box" style="height: {{ height }}px"><canvas id="{{ id }}" role="img" aria-label="{{ label }}"></canvas></div>
+<script type="application/json" data-chart="{{ id }}">{{ cfg|tojson }}</script>
+{%- endmacro %}
+
+{% macro tabs(items, active) -%}
+<nav class="subnav" aria-label="Section">
+  {% for ep, label, key in items %}
+  <a href="{{ url_for(ep) }}" class="{% if active == key %}active{% endif %}" {% if active == key %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{%- endmacro %}

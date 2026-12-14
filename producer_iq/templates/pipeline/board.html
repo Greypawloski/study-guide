@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import pill, empty %}
+{% set title = "Sales Pipeline" %}
+{% block subnav %}<nav class="subnav"><a class="active" href="{{ url_for('pipeline.index') }}" aria-current="page">Board</a><a href="{{ url_for('pipeline.analytics') }}">Stage analytics</a></nav>{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <form method="get" class="d-flex gap-2 flex-wrap" data-autosubmit>
+    {% if show_closed %}<input type="hidden" name="closed" value="1">{% endif %}
+    <select name="source" class="form-select form-select-sm w-auto" aria-label="Lead source">{% for v, l in sources %}<option value="{{ v }}" {% if request.args.get('source') == v|string and v != '' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <select name="channel" class="form-select form-select-sm w-auto" aria-label="Classification">{% for v, l in channels %}<option value="{{ v }}" {% if request.args.get('channel') == v|string and v != '' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  </form>
+  <div class="d-flex gap-2 align-items-center">
+    <span class="small muted d-none d-md-inline">Drag cards between stages · or use the ⋮ menu on a card</span>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('pipeline.index', **dict(request.args, closed=('0' if show_closed else '1'))) }}">{{ 'Hide' if show_closed else 'Show' }} closed stages ({{ closed_count }})</a>
+  </div>
+</div>
+<div class="board" id="board" data-move-url="{{ url_for('api.pipeline_move') }}">
+  {% for c in cols %}
+  <section class="col col-{{ c.kind }}" data-stage="{{ c.key }}" aria-label="{{ c.label }}">
+    <header class="col-head"><span>{% if c.kind == 'won' %}{{ icon('circle-check', 14) }}{% elif c.kind == 'closed' %}{{ icon('circle-x', 14) }}{% endif %} {{ c.label }}</span><span class="count" data-count>{{ c.count }}</span></header>
+    <div class="col-body">
+      {% for l in c.cards %}
+      <article class="kcard" data-lead="{{ l.id }}" tabindex="0" aria-label="{{ l.name }}, {{ c.label }}">
+        <div class="kname"><a href="{{ url_for('leads.detail', lead_id=l.id) }}" draggable="false">{{ l.name }}</a></div>
+        <div class="kmeta">
+          {% if l.source %}<span>{{ l.source.name }}</span>{% endif %}
+          {% set days = ((now - l.stage_changed_at).days) if l.stage_changed_at else 0 %}
+          <span class="{% if days > 14 and c.kind == 'open' %}text-warn{% endif %}">{{ icon('clock', 11) }} {{ days }}d in stage</span>
+          {% if l.dnc %}<span class="text-bad">{{ icon('ban', 11) }} DNC</span>{% endif %}
+          {% set ap = l.policies|selectattr('status', 'ne', 'declined')|map(attribute='annual_premium')|sum %}
+          {% if ap %}<span>{{ ap|money }} AP</span>{% endif %}
+        </div>
+        <div class="kmove"><select aria-label="Move {{ l.name }} to stage" data-move>{% for k, lab, _ in stages %}<option value="{{ k }}" {% if k == l.status %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
+      </article>
+      {% endfor %}
+      {% if c.count > c.cards|length %}<a class="small d-block text-center p-2" href="{{ url_for('leads.index', stage=c.key) }}">+{{ c.count - c.cards|length }} more</a>{% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+<div class="modal fade" id="reasonModal" tabindex="-1" aria-labelledby="reasonTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content">
+  <div class="modal-body"><h2 class="h6" id="reasonTitle">Why was this lead closed?</h2>
+    <select class="form-select" id="reasonSelect" aria-label="Reason" data-lost='{{ reasons.lost|tojson }}' data-declined='{{ reasons.declined|tojson }}'></select></div>
+  <div class="modal-footer"><button class="btn btn-primary" id="reasonSave" type="button">Save</button></div></div></div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/pipeline.js') }}"></script>{% endblock %}

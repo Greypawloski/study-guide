@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, tip, pill, chart, empty %}
+{% set title = "Geographic performance" %}
+{% block subnav %}{{ tabs(subtabs, 'geo') }}{% endblock %}
+{% block content %}
+<div class="toolbar"><form method="get" class="d-flex gap-2 flex-wrap" data-autosubmit>
+  <select name="dimension" class="form-select form-select-sm w-auto" aria-label="Geography level">{% for d, l in dims %}<option value="{{ d }}" {% if d == dim %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="period" class="form-select form-select-sm w-auto" aria-label="Leads acquired">{% for k, l in presets if k != 'custom' %}<option value="{{ k }}" {% if preset == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
+  <span class="small muted">No mapping service needed — grouped by ZIP, city, county, state and your territories.</span></div>
+{% if clusters %}
+<h2 class="section-title">{{ icon('map-pin', 18) }} Candidate clusters for in-person appointments {{ tip('ZIP areas (first 3 digits) with at least 8 leads and 3 appointments, scored on closing rate, show rate and profit per lead. A starting point for route planning, not a guarantee.') }}</h2>
+<div class="row g-3 mb-3">{% for score, r in clusters %}
+  <div class="col-sm-6 col-xl-4"><div class="card cohort-card h-100"><h3>{{ r.label }}</h3><div class="small muted mb-2">{{ r.n }} leads · {{ r.booking_rate.k }} appointments</div>
+    <div class="d-flex gap-3 flex-wrap small"><span>Show {{ r.show_rate|pct(0) }}</span><span>Close {{ r.closing_rate|pct(0) }}</span><span>Profit/lead {{ r.profit_per_lead|money2 if r.profit_per_lead is not none else 'N/A' }}</span></div></div></div>
+{% endfor %}</div>{% endif %}
+{% if rows %}
+<div class="card mb-3"><div class="card-head"><h2>Net profit by area (top 15 by leads)</h2></div>{{ chart('cGeo', chart_data, 280, 'Net profit by area') }}</div>
+<div class="card"><div class="card-head"><h2>{{ dims|selectattr('0', 'equalto', dim)|map(attribute='1')|first }} table</h2><span class="small muted">{{ total }} leads</span></div>
+<div class="table-tools"><div class="search">{{ icon('search', 15) }}<input id="geoSearch" class="form-control form-control-sm" type="search" placeholder="Filter areas" aria-label="Filter areas"></div></div>
+<div class="table-wrap" style="max-height: 70vh"><table class="table" data-table data-search="geoSearch"><thead><tr>
+  <th data-sort="text">Area</th><th data-sort="num" class="num">Leads</th><th data-sort="num" class="num">Share</th><th data-sort="num" class="num">Contact</th><th data-sort="num" class="num">Appt rate</th><th data-sort="num" class="num">Closing</th>
+  <th data-sort="num" class="num">Avg AP</th><th data-sort="num" class="num">Acq. cost</th><th data-sort="num" class="num">Travel $</th><th data-sort="num" class="num">Travel hrs</th><th data-sort="num" class="num">CB rate</th><th data-sort="num" class="num">365-d persist.</th><th data-sort="num" class="num">Net profit</th><th data-sort="num" class="num">Profit/hr</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.label }}{% if r.small_sample %} <span class="pill pill-neutral" title="Small sample">n={{ r.n }}</span>{% endif %}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.share|pct(1) }}</td>
+  <td class="num" data-value="{{ r.contact_rate.rate or 0 }}">{{ r.contact_rate|pct(0) }}</td><td class="num" data-value="{{ r.booking_rate.rate or 0 }}">{{ r.booking_rate|pct(0) }}</td><td class="num" data-value="{{ r.closing_rate.rate or 0 }}">{{ r.closing_rate|pct(0) }}</td>
+  <td class="num">{{ r.avg_ap|money if r.avg_ap is not none else 'N/A' }}</td><td class="num">{{ r.acq_total|money }}</td><td class="num">{{ r.travel_cost|money }}</td><td class="num">{{ r.travel_hours|num(1) }}</td>
+  <td class="num" data-value="{{ r.cb_rate_policy.rate or 0 }}">{{ r.cb_rate_policy|pct(0) }}</td><td class="num">{{ r.persist_365.rate|pct(0) if r.persist_365.n else 'N/A' }}</td>
+  <td class="num {{ 'text-good' if r.net_profit > 0 else ('text-bad' if r.net_profit < 0 else '') }}" data-value="{{ r.net_profit }}">{{ r.net_profit|money }}</td><td class="num">{{ r.profit_per_hour|money2 if r.profit_per_hour is not none else 'N/A' }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% else %}<div class="card">{{ empty('map', 'No geographic data yet', 'Leads with ZIP codes, cities and states populate this view.') }}</div>{% endif %}
+{% endblock %}

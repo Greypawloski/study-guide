@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import field %}
+{% set title = "Edit policy #" ~ p.id %}
+{% block content %}
+<form method="post" class="card card-body" style="max-width: 920px" novalidate>{{ form.hidden_tag() }}
+  <h2 class="h6">Policy</h2>
+  <div class="row">
+    <div class="col-sm-6">{{ field(form.carrier_id) }}</div><div class="col-sm-6">{{ field(form.product_id) }}</div>
+    <div class="col-sm-4">{{ field(form.modal_premium) }}</div><div class="col-sm-4">{{ field(form.frequency) }}</div><div class="col-sm-4">{{ field(form.payments_per_year) }}</div>
+    <div class="col-sm-4">{{ field(form.face_amount) }}</div><div class="col-sm-4">{{ field(form.commissionable_premium) }}</div><div class="col-sm-4">{{ field(form.policy_number_last4) }}</div>
+    <div class="col-sm-3">{{ field(form.app_date) }}</div><div class="col-sm-3">{{ field(form.approval_date) }}</div><div class="col-sm-3">{{ field(form.issue_date) }}</div><div class="col-sm-3">{{ field(form.effective_date) }}</div>
+    <div class="col-sm-3">{{ field(form.next_premium_date) }}</div>
+  </div>
+  <div class="form-section"><h3>{{ icon('percent', 16) }} Commission terms for this policy</h3>
+    <p class="small muted">These override the schedule for this policy only. Use them for carrier exceptions, rate changes on a specific case, or corrections.</p>
+    <div class="row">
+      <div class="col-sm-3">{{ field(form.fy_rate) }}</div><div class="col-sm-3">{{ field(form.advance_pct) }}</div><div class="col-sm-3">{{ field(form.advance_months) }}</div><div class="col-sm-3">{{ field(form.earning_months) }}</div>
+      <div class="col-sm-3">{{ field(form.renewal_rate) }}</div><div class="col-sm-3">{{ field(form.renewal_years) }}</div><div class="col-sm-3">{{ field(form.chargeback_months) }}</div><div class="col-sm-3">{{ field(form.chargeback_method) }}</div>
+      <div class="col-sm-6">{{ field(form.chargeback_table, help='For table method: month:% of advance, e.g. 6:100, 9:50, 12:25') }}</div><div class="col-sm-3">{{ field(form.deduction_pct) }}</div><div class="col-sm-3">{{ field(form.payment_delay_days) }}</div>
+    </div></div>
+  {{ field(form.notes, attrs={'rows':3}) }}
+  <div class="d-flex gap-2"><button class="btn btn-primary" type="submit">Save</button><a class="btn btn-link" href="{{ url_for('policies.detail', policy_id=p.id) }}">Cancel</a></div>
+</form>
+<script type="application/json" id="prodMap">{{ prod_map|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/forms.js') }}"></script>{% endblock %}

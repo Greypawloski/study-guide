@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "macros.html" import field, tabs %}
+{% set title = ("Edit " ~ lead.name) if lead else "New lead" %}
+{% block subnav %}{{ tabs(subnav, 'index') }}{% endblock %}
+{% block content %}
+<form method="post" novalidate class="card card-body" style="max-width: 980px">
+  {{ form.hidden_tag() }}
+  {% if dups %}
+  <div class="callout callout-warn">{{ icon('copy', 18) }}<div><strong>Possible duplicate.</strong> These existing leads share the phone or email:
+    <ul class="mb-1">{% for d in dups %}<li><a href="{{ url_for('leads.detail', lead_id=d.id) }}" target="_blank">{{ d.name }} ({{ d.code }})</a> · received {{ d.acquired_date|fdate }}</li>{% endfor %}</ul>
+    <label class="form-check"><input type="checkbox" class="form-check-input" name="confirm_duplicate" value="1"> Save anyway and mark this record as a duplicate response (it will be counted as a duplicate respondent, not a new unique lead).</label></div></div>
+  {% endif %}
+  <h2 class="h6 mb-3">Contact</h2>
+  <div class="row">
+    <div class="col-sm-6">{{ field(form.first_name, attrs={'autocomplete':'off'}) }}</div>
+    <div class="col-sm-6">{{ field(form.last_name, attrs={'autocomplete':'off'}) }}</div>
+    <div class="col-sm-6">{{ field(form.phone, attrs={'inputmode':'tel'}) }}</div>
+    <div class="col-sm-6">{{ field(form.email) }}</div>
+    <div class="col-sm-4">{{ field(form.city) }}</div>
+    <div class="col-6 col-sm-2">{{ field(form.state) }}</div>
+    <div class="col-6 col-sm-2">{{ field(form.zip, attrs={'inputmode':'numeric'}) }}</div>
+    <div class="col-sm-4">{{ field(form.county) }}</div>
+    <div class="col-6 col-sm-3">{{ field(form.age, help='Optional') }}</div>
+    <div class="col-6 col-sm-3">{{ field(form.age_range) }}</div>
+    <div class="col-sm-3">{{ field(form.preferred_contact) }}</div>
+    <div class="col-sm-3">{{ field(form.next_followup) }}</div>
+  </div>
+  <div class="form-section"><h3>{{ icon('tags', 16) }} Classification</h3>
+  <p class="small muted">Source, acquisition method, product category, solicitation round, freshness and sales method are tracked as separate dimensions. Leave the classification on <em>Auto-classify</em> to derive it from them.</p>
+  <div class="row">
+    <div class="col-sm-4">{{ field(form.acquired_date) }}</div>
+    <div class="col-sm-4">{{ field(form.category_id) }}</div>
+    <div class="col-sm-4">{{ field(form.method_id) }}</div>
+    <div class="col-sm-4">{{ field(form.source_id) }}</div>
+    <div class="col-sm-4">{{ field(form.vendor_id) }}</div>
+    <div class="col-sm-4">{{ field(form.campaign_id) }}</div>
+    <div class="col-sm-4">{{ field(form.solicitation_round) }}</div>
+    <div class="col-sm-4">{{ field(form.freshness) }}</div>
+    <div class="col-sm-4">{{ field(form.channel_id) }}</div>
+    <div class="col-sm-4">{{ field(form.sales_method_id) }}</div>
+    <div class="col-sm-4">{{ field(form.territory_id) }}</div>
+    <div class="col-sm-4">{{ field(form.lead_age_days) }}</div>
+    <div class="col-sm-4 pt-sm-4">{{ field(form.exclusive) }}</div>
+  </div></div>
+  <div class="form-section"><h3>{{ icon('badge-dollar-sign', 16) }} Acquisition cost</h3>
+  <div class="row">
+    <div class="col-sm-4">{{ field(form.batch_id, help='Purchased batch: cost comes from the batch total.') }}</div>
+    <div class="col-sm-4">{{ field(form.mailing_round_id, help='Your own mailer: cost comes from the round’s costs.') }}</div>
+    <div class="col-sm-4">{{ field(form.cost, help='Used only when the lead is not in a batch or mailing round.') }}</div>
+  </div></div>
+  <div class="form-section" data-show-when="category_id~mortgage" {% if lead and lead.mortgage %}data-force-show="1"{% endif %}>
+    <h3>{{ icon('house', 16) }} Mortgage protection details <span class="small muted fw-normal">(all optional — leave blank if unknown)</span></h3>
+    <div class="row">
+      <div class="col-sm-4">{{ field(form.m_origination_date) }}</div>
+      <div class="col-sm-4">{{ field(form.m_original_amount) }}</div>
+      <div class="col-sm-4">{{ field(form.m_balance_estimate) }}</div>
+      <div class="col-sm-3">{{ field(form.m_original_term_years) }}</div>
+      <div class="col-sm-3">{{ field(form.m_remaining_term_years) }}</div>
+      <div class="col-sm-3">{{ field(form.m_loan_purpose) }}</div>
+      <div class="col-sm-3">{{ field(form.m_property_zip) }}</div>
+      <div class="col-sm-4">{{ field(form.m_original_mailer_date) }}</div>
+      <div class="col-sm-4">{{ field(form.m_subsequent_mailer_dates, attrs={'placeholder':'2026-03-01, 2026-05-15'}) }}</div>
+      <div class="col-sm-4">{{ field(form.m_response_date) }}</div>
+      <div class="col-sm-6">{{ field(form.m_previous_responses, attrs={'rows':2}) }}</div>
+      <div class="col-sm-6">{{ field(form.m_previous_contacts, attrs={'rows':2}) }}</div>
+      <div class="col-sm-4">{{ field(form.m_previous_outcome) }}</div>
+      <div class="col-sm-4">{{ field(form.m_previous_no_purchase_reason) }}</div>
+      <div class="col-sm-4">{{ field(form.m_previous_coverage) }}</div>
+    </div>
+  </div>
+  <div class="form-section"><h3>{{ icon('shield-check', 16) }} Contact permission</h3>
+  <div class="row">
+    <div class="col-sm-6">{{ field(form.contact_permission, help='Verify consent and applicable rules before contacting. ProducerIQ never contacts anyone automatically.') }}</div>
+    <div class="col-sm-6 pt-sm-4">{{ field(form.dnc) }}</div>
+  </div></div>
+  <div class="form-section"><h3>{{ icon('notebook-pen', 16) }} Notes & tags</h3>
+    {{ field(form.tags, attrs={'placeholder':'spouse-decides, call-evenings'}) }}
+    {{ field(form.notes, attrs={'rows':3}, help='Do not record health details, SSNs, bank or card numbers.') }}
+    {% for cf in current_user.settings.custom_fields %}
+      <div class="mb-3"><label class="form-label" for="cf_{{ cf.key }}">{{ cf.label }}</label>
+      <input class="form-control" id="cf_{{ cf.key }}" name="cf_{{ cf.key }}" maxlength="200" value="{{ (lead.custom.get(cf.key) if lead else '') or '' }}"></div>
+    {% endfor %}
+  </div>
+  <div class="sticky-actions">
+    <button class="btn btn-primary" type="submit">{{ icon('check', 16) }} Save lead</button>
+    {% if not lead %}<button class="btn btn-outline-primary" type="submit" name="save_and_new" value="1">Save & add another</button>{% endif %}
+    <a class="btn btn-link" href="{{ url_for('leads.detail', lead_id=lead.id) if lead else url_for('leads.index') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

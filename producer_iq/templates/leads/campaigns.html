@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, empty, pill %}
+{% set title = "Campaigns & mailers" %}
+{% block subnav %}{{ tabs(subnav, active) }}{% endblock %}
+{% block content %}
+<div class="toolbar"><p class="muted small mb-0">Campaigns group leads. Independent mailer campaigns add mailing rounds with distribution and cost data.</p>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('leads.campaign_form') }}">{{ icon('plus', 15) }} New campaign</a></div>
+<div class="card">
+{% if campaigns %}
+<div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Campaign</th><th>Type</th><th data-sort="num" class="num">Rounds</th><th data-sort="num" class="num">Mailers</th>
+  <th data-sort="num" class="num">Leads</th><th data-sort="num" class="num">Unique resp.</th><th data-sort="num" class="num">Response rate</th><th data-sort="num" class="num">Mailer cost</th><th data-sort="num" class="num">Cost / response</th></tr></thead><tbody>
+{% for c in campaigns %}{% set t = metrics[c.id] %}<tr>
+  <td><a href="{{ url_for('leads.campaign_detail', campaign_id=c.id) }}"><strong>{{ c.name }}</strong></a><div class="cell-sub">{{ c.source.name if c.source }}{% if c.territory %} · {{ c.territory.name }}{% endif %}</div></td>
+  <td>{% if c.is_mailer %}{{ pill('Own mailer', 'info', 'mail') }}{% else %}{{ pill('Purchased', 'neutral', 'shopping-cart') }}{% endif %}</td>
+  <td class="num">{{ c.rounds|length }}</td><td class="num">{{ t.sent|num if t.sent is not none else 'N/A' }}</td>
+  <td class="num">{{ lead_counts.get(c.id, 0) }}</td><td class="num">{{ t.unique if c.rounds else 'N/A' }}</td>
+  <td class="num">{{ t.response_rate|pct(2) }}</td><td class="num">{{ t.cost|money if c.rounds else 'N/A' }}</td><td class="num">{{ t.cost_per_response|money2 if t.cost_per_response is not none else 'N/A' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}{{ empty('mail', 'No campaigns yet', 'Create a campaign for a vendor program or for your own direct-mail drops (with multiple mailing rounds).', url_for('leads.campaign_form'), 'New campaign') }}{% endif %}
+</div>
+{% endblock %}

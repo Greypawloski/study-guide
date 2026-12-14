@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "macros.html" import tabs, field, tip, pill, period_bar, empty, delete_button, csrf %}
+{% set title = "Commissions" %}
+{% block subnav %}{{ tabs(subtabs, 'index') }}{% endblock %}
+{% block content %}
+<div class="callout callout-info">{{ icon('info', 18) }}<div>Advances are not fully earned income. ProducerIQ keeps <strong>potential</strong>, <strong>projected</strong>, <strong>paid</strong>, <strong>earned</strong> and <strong>unearned</strong> commission in separate buckets so you always know how much of your cash could still be charged back.</div></div>
+<h2 class="section-title">Portfolio position (all policies, as of today)</h2>
+<section class="kpi-grid mb-3">
+  {% for key, label, tipx, tone in [
+    ('potential','Potential commission','First-year commission on every application that is not declined or withdrawn (pending included).',''),
+    ('projected','Projected commission','First-year commission on issued policies (earned amount only for terminated policies).',''),
+    ('gross_paid','Actual payments','All commission deposits recorded (advances, as-earned, deferred, renewals, adjustments).',''),
+    ('advance_received','Advances received','Advance deposits recorded.',''),
+    ('earned','Earned commission','Vested by premium months actually paid, plus earned renewals.','text-good'),
+    ('unearned','Unearned advances','Advance on in-force policies not yet covered by paid premium months.','text-warn'),
+    ('deferred_remaining','Deferred (not yet earned)','Non-advanced first-year commission still to be earned on in-force policies.',''),
+    ('renewal_paid','Renewal commissions','Renewal deposits recorded.',''),
+    ('chargebacks','Actual chargebacks','Chargebacks recorded, net of reversals.','text-bad'),
+    ('exposure','Potential chargebacks','Unearned advances inside the chargeback period + expected chargebacks on terminated policies not yet posted.','text-bad'),
+    ('deductions','Agency deductions','Deductions recorded in the ledger.',''),
+    ('net_cash','Net cash commission','Payments − chargebacks − deductions.','')] %}
+  <div class="kpi"><div class="kpi-label">{{ label }} {{ tip(tipx) }}</div><div class="kpi-value {{ tone }}">{{ totals[key]|money }}</div></div>
+  {% endfor %}
+</section>
+
+<div class="row g-3">
+<div class="col-xl-8"><div class="card">
+  <div class="card-head"><h2>Commission ledger</h2><div class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('commissions.export') }}">{{ icon('download', 14) }} CSV</a></div></div>
+  <div class="px-3">{{ period_bar(presets, preset, start, end, {'kind': request.args.get('kind', '')}) }}</div>
+  <form class="table-tools" method="get" data-autosubmit><input type="hidden" name="period" value="{{ preset }}">
+    <select name="kind" class="form-select form-select-sm w-auto" aria-label="Type"><option value="">All types</option>{% for k, l in kinds %}<option value="{{ k }}" {% if request.args.get('kind') == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <span class="small muted ms-auto">{{ n_txns }} transactions</span></form>
+  {% if txns %}<div class="table-wrap"><table class="table" data-table><thead><tr><th data-sort="text">Date</th><th data-sort="text">Type</th><th data-sort="text">Policy</th><th data-sort="num" class="num">Amount</th><th class="hide-sm">Reference</th><th></th></tr></thead><tbody>
+  {% for t in txns %}<tr><td data-value="{{ t.txn_date }}">{{ t.txn_date|fdate }}</td><td>{{ t.kind|replace('_',' ')|capitalize }}{% if t.reverses_id %} {{ pill('reversal','neutral') }}{% endif %}</td>
+    <td class="small">{% if t.policy %}<a href="{{ url_for('policies.detail', policy_id=t.policy_id) }}">{{ t.policy.label }}</a>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+    <td class="num {% if t.amount < 0 %}text-bad{% endif %}" data-value="{{ t.amount }}">{{ t.amount|money2 }}</td><td class="hide-sm small muted">{{ t.reference or '' }}</td>
+    <td class="text-end text-nowrap"><a class="btn btn-sm btn-link" href="{{ url_for('commissions.edit', txn_id=t.id) }}">Edit</a>
+      <form method="post" action="{{ url_for('commissions.reverse', txn_id=t.id) }}" class="d-inline" data-confirm="Add a reversing correction for this transaction?">{{ csrf() }}<button class="btn btn-sm btn-link">Reverse</button></form>
+      {{ delete_button(url_for('commissions.delete', txn_id=t.id), 'this transaction', '', 'btn btn-sm btn-link text-danger') }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}{{ empty('wallet', 'No commission transactions', 'Record deposits from carrier statements here or from a policy page. Partial payments, corrections and adjustments are all supported.') }}{% endif %}
+</div></div>
+<div class="col-xl-4"><form method="post" action="{{ url_for('commissions.new') }}" class="card card-body" novalidate>{{ form.hidden_tag() }}
+  <h2 class="h6">Record a deposit</h2>
+  {{ field(form.policy_id) }}{{ field(form.txn_date) }}{{ field(form.kind) }}{{ field(form.amount, help='Partial payments are fine. Corrections can be negative.') }}{{ field(form.reference) }}{{ field(form.note) }}
+  <button class="btn btn-primary">Save transaction</button></form>
+  <div class="card card-body mt-3 small"><h2 class="h6">This period by type</h2>
+    {% for k, l in kinds %}<div class="d-flex justify-content-between border-bottom py-1"><span>{{ l }}</span><strong>{{ period_sum[k]|money2 }}</strong></div>{% endfor %}</div></div>
+</div>
+{% endblock %}
