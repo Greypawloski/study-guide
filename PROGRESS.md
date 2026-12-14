@@ -3,7 +3,7 @@
 ## 1. Environment findings
 - Target host: PythonAnywhere (existing web app `greypawloski2.pythonanywhere.com`, Python 3.13,
   WSGI imports `app` from `/home/greypawloski2/mysite/flask_app.py`). The previous study-guide
-  site was replaced; it is preserved in git history under the tag `study-guide-final`.
+  site was replaced; it is preserved on the `study-guide-archive` branch.
 - No background workers, no scheduled tasks assumed, no outbound internet required at runtime.
   All front-end libraries (Bootstrap 5.3, Chart.js 4, Lucide icon sprite) are vendored into
   `producer_iq/static/vendor`, so the app works without any CDN.

@@ -2,7 +2,7 @@
 
 These steps use the existing account **greypawloski2**, whose web app is at
 `https://greypawloski2.pythonanywhere.com` and whose code lives in `~/mysite`. ProducerIQ replaces
-the old study-guide site. That site is kept in git history under the tag `study-guide-final`.
+the old study-guide site. That site is kept on the `study-guide-archive` branch.
 
 ## What the free (Beginner) tier allows
 
